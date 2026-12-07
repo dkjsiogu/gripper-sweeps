@@ -1,0 +1,18 @@
+[
+ {
+  "name": "c8r_flat_L30",
+  "args": "--L 30"
+ },
+ {
+  "name": "c8r_arc_L30",
+  "args": "--L 30 --arc-r 52.8"
+ },
+ {
+  "name": "c8r_flat_L34",
+  "args": "--L 34"
+ },
+ {
+  "name": "c8r_arc_L30_elbow",
+  "args": "--L 30 --arc-r 52.8 --elbow 13.6 --elbow-h 16"
+ }
+]

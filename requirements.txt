@@ -1,0 +1,5 @@
+numpy
+opencv-python-headless
+scipy
+manifold3d
+pymunk

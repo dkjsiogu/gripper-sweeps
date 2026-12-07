@@ -1,0 +1,34 @@
+[
+ {
+  "name": "r4_c1",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 4 --tip 16 --offset 15 --tray crest=85"
+ },
+ {
+  "name": "r4_c2",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 42 --T 3 --tip 16 --offset 20 --tray crest=80"
+ },
+ {
+  "name": "r4_c3",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 3 --tip 16 --offset 20 --tray crest=80"
+ },
+ {
+  "name": "r4_c4",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 42 --T 4 --tip 20 --offset 20 --tray crest=80"
+ },
+ {
+  "name": "r4_c5",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 4 --tip 12 --offset 10 --tray crest=90"
+ },
+ {
+  "name": "r4_c6",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 30 --T 4 --tip 12 --offset 10 --tray crest=90"
+ },
+ {
+  "name": "r4_c7",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 3 --tip 20 --offset 20 --tray crest=85"
+ },
+ {
+  "name": "r4_c8",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 38 --T 3 --tip 16 --offset 20 --tray crest=80"
+ }
+]

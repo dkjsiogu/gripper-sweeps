@@ -1,0 +1,47 @@
+%YAML:1.0
+---
+# 下位机 (龙门三轴 + 夹爪 + 储物盒) 默认参考配置。gantry_ctl 和 picker 都读这个文件
+#   - 第一行 %YAML:1.0 不能删
+#   - 注释只能单独写一行
+#   - 坐标零点是下位机归零后的零点, 单位毫米 (下位机坐标 x scale)
+gantry:
+  # 串口设备路径与波特率
+  device: "/dev/gantry"
+  baud: 115200
+
+  # 坐标换算比例 [x, y, z]
+  scale: [1, 1, 1]
+  # 有效行程 [x, y, z] (mm)
+  travel: [138, 145, 52]
+  # 1: 板上规划直线轨迹 (MOVE); 0: 上位机速度闭环 (VEL)
+  onboard_move: 1
+  # 储物盒格数
+  box_slots: 6
+
+  # 通信与动作超时
+  reply_timeout_ms: 500
+  move_timeout_s: 20
+  gripper_timeout_s: 3
+  box_timeout_s: 10
+  calib_timeout_s: 60
+
+  # 速度模式与上位机闭环参考参数
+  motion:
+    tolerance: 0.5
+    xy_speed: 130
+    z_speed: 110
+    belt_speed: 150
+    xy_accel: 700
+    z_accel: 600
+    xy_gain: 6
+    z_gain: 3
+    min_speed: 1.5
+    period_ms: 30
+    stall_s: 1.0
+
+# 抓取 / 放下流程
+pick:
+  # 水平平移安全高度 Z (mm)
+  travel_z: 0
+  # 下降前先张开夹爪 (1 / 0)
+  open_before_descend: 1

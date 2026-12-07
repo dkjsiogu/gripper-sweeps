@@ -1,0 +1,30 @@
+[
+ {
+  "name": "c9_lean_now",
+  "args": "--L 30 --arc-r 52.8 --lean 1"
+ },
+ {
+  "name": "c9_lean_half",
+  "args": "--L 30 --arc-r 52.8 --lean 1 --lean-scale 0.5"
+ },
+ {
+  "name": "c9_lean_quarter",
+  "args": "--L 30 --arc-r 52.8 --lean 1 --lean-scale 0.25"
+ },
+ {
+  "name": "c9_flat20",
+  "args": "--L 30 --arc-r 52.8 --lean 1 --lean-flat 20"
+ },
+ {
+  "name": "c9_flat25",
+  "args": "--L 30 --arc-r 52.8 --lean 1 --lean-flat 25"
+ },
+ {
+  "name": "c9_flat30",
+  "args": "--L 30 --arc-r 52.8 --lean 1 --lean-flat 30"
+ },
+ {
+  "name": "c9_flat33",
+  "args": "--L 30 --arc-r 52.8 --lean 1 --lean-flat 33"
+ }
+]

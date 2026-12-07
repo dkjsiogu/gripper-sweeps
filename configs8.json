@@ -1,0 +1,46 @@
+[
+ {
+  "name": "c8_flat_L26",
+  "args": "--L 26"
+ },
+ {
+  "name": "c8_arc_L26",
+  "args": "--L 26 --arc-r 52.8"
+ },
+ {
+  "name": "c8_flat_L28",
+  "args": "--L 28"
+ },
+ {
+  "name": "c8_arc_L28",
+  "args": "--L 28 --arc-r 52.8"
+ },
+ {
+  "name": "c8_flat_L32",
+  "args": "--L 32"
+ },
+ {
+  "name": "c8_arc_L32",
+  "args": "--L 32 --arc-r 52.8"
+ },
+ {
+  "name": "c8_arc_L30_elbow",
+  "args": "--L 30 --arc-r 52.8 --elbow 13.6 --elbow-h 16"
+ },
+ {
+  "name": "c8_flat_L30_elbow",
+  "args": "--L 30 --elbow 13.6 --elbow-h 16"
+ },
+ {
+  "name": "c8_arc_L30_noramp",
+  "args": "--L 30 --arc-r 52.8 --exits 抬 挪"
+ },
+ {
+  "name": "c8_now_lifttop",
+  "args": "--L 30 --arc-r 52.8 --elbow 13.6 --elbow-h 16 --exits 抬 --entries 上"
+ },
+ {
+  "name": "c8_now_liftslide",
+  "args": "--L 30 --arc-r 52.8 --elbow 13.6 --elbow-h 16 --exits 抬 挪"
+ }
+]

@@ -1,0 +1,45 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "jetson",
+      "displayName": "交叉编译到 Jetson (aarch64, JetPack 6)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/jetson",
+      "toolchainFile": "${sourceDir}/cmake/toolchain-jetson.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/jetson/install"
+      }
+    },
+    {
+      "name": "host",
+      "displayName": "在这台电脑上本地编译 (没装 OpenCV 时只编译 control 模块和它的测试)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/host",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_INSTALL_PREFIX": "${sourceDir}/build/host/install"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "jetson",
+      "configurePreset": "jetson"
+    },
+    {
+      "name": "host",
+      "configurePreset": "host"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "host",
+      "configurePreset": "host",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

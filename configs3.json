@@ -1,0 +1,62 @@
+[
+ {
+  "name": "r3_best",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 4 --tip 12 --offset 10 --tray crest=90"
+ },
+ {
+  "name": "r3_T3",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 3 --tip 12 --offset 10 --tray crest=90"
+ },
+ {
+  "name": "r3_T5",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 5 --tip 12 --offset 10 --tray crest=90"
+ },
+ {
+  "name": "r3_tip8",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 4 --tip 8 --offset 10 --tray crest=90"
+ },
+ {
+  "name": "r3_tip16",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 4 --tip 16 --offset 10 --tray crest=90"
+ },
+ {
+  "name": "r3_tip20",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 4 --tip 20 --offset 10 --tray crest=90"
+ },
+ {
+  "name": "r3_off0",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 4 --tip 12 --offset 0 --tray crest=90"
+ },
+ {
+  "name": "r3_off5",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 4 --tip 12 --offset 5 --tray crest=90"
+ },
+ {
+  "name": "r3_off15",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 4 --tip 12 --offset 15 --tray crest=90"
+ },
+ {
+  "name": "r3_off20",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 4 --tip 12 --offset 20 --tray crest=90"
+ },
+ {
+  "name": "r3_crest80",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 4 --tip 12 --offset 10 --tray crest=80"
+ },
+ {
+  "name": "r3_crest85",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 4 --tip 12 --offset 10 --tray crest=85"
+ },
+ {
+  "name": "r3_L36",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 36 --T 4 --tip 12 --offset 10 --tray crest=90"
+ },
+ {
+  "name": "r3_L38",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 38 --T 4 --tip 12 --offset 10 --tray crest=90"
+ },
+ {
+  "name": "r3_L42",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 42 --T 4 --tip 12 --offset 10 --tray crest=90"
+ }
+]

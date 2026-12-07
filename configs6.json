@@ -1,0 +1,42 @@
+[
+ {
+  "name": "r6_L30",
+  "args": "--uniform 0 --band 0 --hook 0 --modes 夹 --gopen 47 --T 3 --tip 16 --offset 20 --L 30 --tray crest=90"
+ },
+ {
+  "name": "r6_L34",
+  "args": "--uniform 0 --band 0 --hook 0 --modes 夹 --gopen 47 --T 3 --tip 16 --offset 20 --L 34 --tray crest=90"
+ },
+ {
+  "name": "r6_L36",
+  "args": "--uniform 0 --band 0 --hook 0 --modes 夹 --gopen 47 --T 3 --tip 16 --offset 20 --L 36 --tray crest=90"
+ },
+ {
+  "name": "r6_L38",
+  "args": "--uniform 0 --band 0 --hook 0 --modes 夹 --gopen 47 --T 3 --tip 16 --offset 20 --L 38 --tray crest=90"
+ },
+ {
+  "name": "r6_L40",
+  "args": "--uniform 0 --band 0 --hook 0 --modes 夹 --gopen 47 --T 3 --tip 16 --offset 20 --L 40 --tray crest=90"
+ },
+ {
+  "name": "r6_L42",
+  "args": "--uniform 0 --band 0 --hook 0 --modes 夹 --gopen 47 --T 3 --tip 16 --offset 20 --L 42 --tray crest=90"
+ },
+ {
+  "name": "r6_L45",
+  "args": "--uniform 0 --band 0 --hook 0 --modes 夹 --gopen 47 --T 3 --tip 16 --offset 20 --L 45 --tray crest=90"
+ },
+ {
+  "name": "r6_L50",
+  "args": "--uniform 0 --band 0 --hook 0 --modes 夹 --gopen 47 --T 3 --tip 16 --offset 20 --L 50 --tray crest=90"
+ },
+ {
+  "name": "r6_L40_crest97",
+  "args": "--uniform 0 --band 0 --hook 0 --modes 夹 --gopen 47 --T 3 --tip 16 --offset 20 --L 40"
+ },
+ {
+  "name": "r6_L40_off10",
+  "args": "--uniform 0 --band 0 --hook 0 --modes 夹 --gopen 47 --T 3 --tip 16 --offset 10 --L 40 --tray crest=90"
+ }
+]

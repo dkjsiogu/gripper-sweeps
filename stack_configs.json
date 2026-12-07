@@ -1,0 +1,10 @@
+[
+ {"name": "k_old_w14t25o50", "design": "L54_dfov_st7"},
+ {"name": "k_w30t40o47", "design": "L54_dfov_st7_w30_t40_open47"},
+ {"name": "k_w40t40o47", "design": "L54_dfov_st7_w40_t40_open47"},
+ {"name": "k_w30t40o47_claw26", "design": "L54_dfov_st7_w30_t40_open47_claw26"},
+ {"name": "k_w40t40o47_claw26", "design": "L54_dfov_st7_w40_t40_open47_claw26"},
+ {"name": "k_w40t40o47_claw12", "design": "L54_dfov_st7_w40_t40_open47_claw12"},
+ {"name": "k_w40t30o47_claw26", "design": "L54_dfov_st7_w40_t30_open47_claw26"},
+ {"name": "k_w50t40o47_claw26", "design": "L54_dfov_st7_w50_t40_open47_claw26"}
+]

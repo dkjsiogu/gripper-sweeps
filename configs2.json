@@ -1,0 +1,78 @@
+[
+ {
+  "name": "r2_L35_T6",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 35 --T 6"
+ },
+ {
+  "name": "r2_L38_T6",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 38 --T 6"
+ },
+ {
+  "name": "r2_L40_T6",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 6"
+ },
+ {
+  "name": "r2_L42_T6",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 42 --T 6"
+ },
+ {
+  "name": "r2_L45_T6",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 45 --T 6"
+ },
+ {
+  "name": "r2_L40_T4",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 4"
+ },
+ {
+  "name": "r2_L40_T8",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 8"
+ },
+ {
+  "name": "r2_L40_T10",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 10"
+ },
+ {
+  "name": "r2_L40_T6_tip4",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 6 --tip 4"
+ },
+ {
+  "name": "r2_L40_T6_tip12",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 6 --tip 12"
+ },
+ {
+  "name": "r2_L40_T6_off10",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 6 --offset 10"
+ },
+ {
+  "name": "r2_L40_T6_off40",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 6 --offset 40"
+ },
+ {
+  "name": "r2_L40_T6_hook3",
+  "args": "--band 0 --hook 3 --gopen 47 --L 40 --T 6"
+ },
+ {
+  "name": "r2_L40_T6_band",
+  "args": "--band 1 --hook 0 --modes 夹 --gopen 47 --L 40 --T 6"
+ },
+ {
+  "name": "r2_L40_T6_slope6",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 6 --tray slope_h=6"
+ },
+ {
+  "name": "r2_L40_T6_slope8",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 6 --tray slope_h=8"
+ },
+ {
+  "name": "r2_L40_T6_slope14",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 6 --tray slope_h=14"
+ },
+ {
+  "name": "r2_L40_T6_crest90",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 6 --tray crest=90"
+ },
+ {
+  "name": "r2_L40_T6_crest105",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --L 40 --T 6 --tray crest=105"
+ }
+]

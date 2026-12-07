@@ -1,0 +1,54 @@
+name: combo
+on:
+  workflow_dispatch:
+    inputs:
+      configs:
+        description: 配置文件 (JSON 数组, 每项 name + args)
+        default: configs7.json
+      trays:
+        description: 每个配置跑几盘
+        default: "48"
+      sense:
+        description: 识别误差 mm (空格分隔)
+        default: "2"
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        env:
+          CFG: ${{ inputs.configs }}
+        run: |
+          echo "matrix=$(jq -c '{include: .}' "$CFG")" >> "$GITHUB_OUTPUT"
+  run:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: combo
+        env:
+          NAME: ${{ matrix.name }}
+          ARGS: ${{ matrix.args }}
+          TRAYS: ${{ inputs.trays }}
+          SENSE: ${{ inputs.sense }}
+        run: |
+          mkdir -p results
+          python claw/run_combo.py --name "$NAME" --trays "$TRAYS" --sense $SENSE --workers "$(nproc)" $ARGS --out "results/$NAME.jsonl"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: res-${{ matrix.name }}
+          path: results/*.jsonl

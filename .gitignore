@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+*.zip
+.DS_Store
+results/
+results*/
+stack_res/
+stack_res*/
+build/

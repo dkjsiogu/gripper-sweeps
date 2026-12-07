@@ -1,0 +1,34 @@
+[
+ {
+  "name": "k3_w32_t25_open47",
+  "design": "L54_dfov_st7_w32_t25_open47"
+ },
+ {
+  "name": "k3_w34_t25_open47",
+  "design": "L54_dfov_st7_w34_t25_open47"
+ },
+ {
+  "name": "k3_w30_t25_open47_claw4",
+  "design": "L54_dfov_st7_w30_t25_open47_claw4"
+ },
+ {
+  "name": "k3_w30_t25_open47_claw8",
+  "design": "L54_dfov_st7_w30_t25_open47_claw8"
+ },
+ {
+  "name": "k3_w34_t25_open47_claw4",
+  "design": "L54_dfov_st7_w34_t25_open47_claw4"
+ },
+ {
+  "name": "k3_w14_t25_open47_claw12",
+  "design": "L54_dfov_st7_w14_t25_open47_claw12"
+ },
+ {
+  "name": "k3_w14_t25_open47_claw6",
+  "design": "L54_dfov_st7_w14_t25_open47_claw6"
+ },
+ {
+  "name": "k3_w30_t25_open47_claw12",
+  "design": "L54_dfov_st7_w30_t25_open47_claw12"
+ }
+]

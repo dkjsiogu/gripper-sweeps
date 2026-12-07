@@ -1,0 +1,26 @@
+[
+ {
+  "name": "r5_L32",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --T 3 --tip 16 --offset 20 --tray crest=80 --L 32"
+ },
+ {
+  "name": "r5_L33",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --T 3 --tip 16 --offset 20 --tray crest=80 --L 33"
+ },
+ {
+  "name": "r5_L34",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --T 3 --tip 16 --offset 20 --tray crest=80 --L 34"
+ },
+ {
+  "name": "r5_L35",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --T 3 --tip 16 --offset 20 --tray crest=80 --L 35"
+ },
+ {
+  "name": "r5_L36",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --T 3 --tip 16 --offset 20 --tray crest=80 --L 36"
+ },
+ {
+  "name": "r5_L38",
+  "args": "--band 0 --hook 0 --modes 夹 --gopen 47 --T 3 --tip 16 --offset 20 --tray crest=80 --L 38"
+ }
+]

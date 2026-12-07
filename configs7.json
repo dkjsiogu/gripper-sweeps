@@ -1,0 +1,162 @@
+[
+ {
+  "name": "c7_flat_L30",
+  "args": "--L 30"
+ },
+ {
+  "name": "c7_flat_L34",
+  "args": "--L 34"
+ },
+ {
+  "name": "c7_flat_L38",
+  "args": "--L 38"
+ },
+ {
+  "name": "c7_flat_L42",
+  "args": "--L 42"
+ },
+ {
+  "name": "c7_flat_L46",
+  "args": "--L 46"
+ },
+ {
+  "name": "c7_arc_L30",
+  "args": "--L 30 --arc-r 52.8"
+ },
+ {
+  "name": "c7_arc_L34",
+  "args": "--L 34 --arc-r 52.8"
+ },
+ {
+  "name": "c7_arc_L38",
+  "args": "--L 38 --arc-r 52.8"
+ },
+ {
+  "name": "c7_arc_L42",
+  "args": "--L 42 --arc-r 52.8"
+ },
+ {
+  "name": "c7_arc_L46",
+  "args": "--L 46 --arc-r 52.8"
+ },
+ {
+  "name": "c7_lips2_L30",
+  "args": "--L 30 --hook-f 2 --hook-b 2"
+ },
+ {
+  "name": "c7_lips2_L34",
+  "args": "--L 34 --hook-f 2 --hook-b 2"
+ },
+ {
+  "name": "c7_lips2_L38",
+  "args": "--L 38 --hook-f 2 --hook-b 2"
+ },
+ {
+  "name": "c7_lips2_L42",
+  "args": "--L 42 --hook-f 2 --hook-b 2"
+ },
+ {
+  "name": "c7_lips2_L46",
+  "args": "--L 46 --hook-f 2 --hook-b 2"
+ },
+ {
+  "name": "c7_cup3_L30",
+  "args": "--L 30 --hook-f 3 --hook-b 3 --lip-side 1"
+ },
+ {
+  "name": "c7_cup3_L34",
+  "args": "--L 34 --hook-f 3 --hook-b 3 --lip-side 1"
+ },
+ {
+  "name": "c7_cup3_L38",
+  "args": "--L 38 --hook-f 3 --hook-b 3 --lip-side 1"
+ },
+ {
+  "name": "c7_cup3_L42",
+  "args": "--L 42 --hook-f 3 --hook-b 3 --lip-side 1"
+ },
+ {
+  "name": "c7_cup3_L46",
+  "args": "--L 46 --hook-f 3 --hook-b 3 --lip-side 1"
+ },
+ {
+  "name": "c7_lifttop_L30",
+  "args": "--L 30 --exits 抬 --entries 上"
+ },
+ {
+  "name": "c7_lifttop_L34",
+  "args": "--L 34 --exits 抬 --entries 上"
+ },
+ {
+  "name": "c7_lifttop_L38",
+  "args": "--L 38 --exits 抬 --entries 上"
+ },
+ {
+  "name": "c7_lifttop_L42",
+  "args": "--L 42 --exits 抬 --entries 上"
+ },
+ {
+  "name": "c7_lifttop_L46",
+  "args": "--L 46 --exits 抬 --entries 上"
+ },
+ {
+  "name": "c7_liftslide_L30",
+  "args": "--L 30 --exits 抬"
+ },
+ {
+  "name": "c7_liftslide_L38",
+  "args": "--L 38 --exits 抬"
+ },
+ {
+  "name": "c7_liftslide_L46",
+  "args": "--L 46 --exits 抬"
+ },
+ {
+  "name": "c7_pull_flat_L30",
+  "args": "--L 30 --exits 拉 挪"
+ },
+ {
+  "name": "c7_pull_flat_L38",
+  "args": "--L 38 --exits 拉 挪"
+ },
+ {
+  "name": "c7_pull_flat_L46",
+  "args": "--L 46 --exits 拉 挪"
+ },
+ {
+  "name": "c7_pull_cup3_L38",
+  "args": "--L 38 --exits 拉 挪 --hook-f 3 --hook-b 3 --lip-side 1"
+ },
+ {
+  "name": "c7_pull_cup3_L46",
+  "args": "--L 46 --exits 拉 挪 --hook-f 3 --hook-b 3 --lip-side 1"
+ },
+ {
+  "name": "c7_pull_lips2_L38",
+  "args": "--L 38 --exits 拉 挪 --hook-f 2 --hook-b 2"
+ },
+ {
+  "name": "c7_flat_L38_diag",
+  "args": "--L 38 --phis -45 0 45"
+ },
+ {
+  "name": "c7_flat_L42_diag",
+  "args": "--L 42 --phis -45 0 45"
+ },
+ {
+  "name": "c7_flat_L42_off0",
+  "args": "--L 42 --offset 0"
+ },
+ {
+  "name": "c7_flat_L42_off25",
+  "args": "--L 42 --offset 25"
+ },
+ {
+  "name": "c7_flat_L42_open58",
+  "args": "--L 42 --gopen 58"
+ },
+ {
+  "name": "c7_flat_L42_ramp8",
+  "args": "--L 42 --tray slope_h=8 ramp_len=22"
+ }
+]

@@ -1,0 +1,11 @@
+[
+ {"name": "base_1126_L50T3G58_band", "args": ""},
+ {"name": "step_L30T6G47_clip", "args": "--L 30 --T 6 --gopen 47 --band 0 --hook 0 --modes 夹"},
+ {"name": "step_L30T6G47_hook3", "args": "--L 30 --T 6 --gopen 47 --band 0 --hook 3"},
+ {"name": "step_L40T6G47_clip", "args": "--L 40 --T 6 --gopen 47 --band 0 --hook 0 --modes 夹"},
+ {"name": "step_L50T6G47_clip", "args": "--L 50 --T 6 --gopen 47 --band 0 --hook 0 --modes 夹"},
+ {"name": "step_L30T3G47_clip", "args": "--L 30 --T 3 --gopen 47 --band 0 --hook 0 --modes 夹"},
+ {"name": "step_L30T6G52_clip", "args": "--L 30 --T 6 --gopen 52 --band 0 --hook 0 --modes 夹"},
+ {"name": "step_L30T6G58_clip", "args": "--L 30 --T 6 --gopen 58 --band 0 --hook 0 --modes 夹"},
+ {"name": "step_L30T6G47_hook3_slope8", "args": "--L 30 --T 6 --gopen 47 --band 0 --hook 3 --tray slope_h=8"}
+]

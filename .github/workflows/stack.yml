@@ -1,0 +1,78 @@
+name: stack
+on:
+  workflow_dispatch:
+    inputs:
+      configs:
+        description: 配置文件 JSON 数组 (name 和 design)
+        default: stack_configs.json
+      scenes:
+        description: 每个场景跑几局
+        default: "60"
+      scene:
+        description: 场景 (逗号分隔)
+        default: "flat,s2"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: 装依赖
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q cmake ninja-build g++ libopencv-dev pkg-config
+      - name: 编 grasp_plan
+        run: |
+          cmake -S stack/planner/src -B build -G Ninja -DVISION_WITH_ARAVIS=OFF -DVISION_WITH_REALSENSE=OFF -DVISION_WITH_CUDA=OFF
+          cmake --build build --target grasp_plan -j2
+          ls -la build/apps/grasp_plan/grasp_plan
+      - uses: actions/upload-artifact@v4
+        with:
+          name: grasp-plan
+          path: build/apps/grasp_plan/grasp_plan
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        env:
+          CFG: ${{ inputs.configs }}
+        run: |
+          echo "matrix=$(jq -c '{include: .}' "$CFG")" >> "$GITHUB_OUTPUT"
+  run:
+    needs: [build, plan]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: grasp-plan
+          path: gp
+      - name: 装依赖
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libopencv-core4.5d libopencv-imgproc4.5d libopencv-imgcodecs4.5d libopencv-highgui4.5d libopencv-calib3d4.5d python3-numpy
+          chmod +x gp/grasp_plan
+          ldd gp/grasp_plan | grep -i "not found" || true
+      - name: 仿真
+        env:
+          NAME: ${{ matrix.name }}
+          DESIGN: ${{ matrix.design }}
+          SCENE: ${{ inputs.scene }}
+          SCENES: ${{ inputs.scenes }}
+          GP: ${{ github.workspace }}/gp/grasp_plan
+        run: |
+          mkdir -p results
+          cd stack/sim
+          python3 run.py "$DESIGN" --scene "$SCENE" --scenes "$SCENES" --jobs 2 --out "${{ github.workspace }}/results/$NAME.json" | tee "${{ github.workspace }}/results/$NAME.log"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: res-${{ matrix.name }}
+          path: results/*

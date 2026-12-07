@@ -1,0 +1,34 @@
+[
+ {
+  "name": "c7s0_lifttop_L30",
+  "args": "--L 30 --exits 抬 --entries 上"
+ },
+ {
+  "name": "c7s0_lifttop_L34",
+  "args": "--L 34 --exits 抬 --entries 上"
+ },
+ {
+  "name": "c7s0_lifttop_L38",
+  "args": "--L 38 --exits 抬 --entries 上"
+ },
+ {
+  "name": "c7s0_lifttop_L42",
+  "args": "--L 42 --exits 抬 --entries 上"
+ },
+ {
+  "name": "c7s0_lifttop_L46",
+  "args": "--L 46 --exits 抬 --entries 上"
+ },
+ {
+  "name": "c7s0_flat_L30",
+  "args": "--L 30"
+ },
+ {
+  "name": "c7s0_flat_L38",
+  "args": "--L 38"
+ },
+ {
+  "name": "c7s0_flat_L46",
+  "args": "--L 46"
+ }
+]
