@@ -77,6 +77,35 @@ def design(L=54.0, finger=50.0, push=6, minz=150.0, side_cam=False, tip=9.0, sha
         d["park"] = [d["park"][0] + e, d["park"][1] + e, 0]
         d["travel"] = [138 + e + more, 145 + e + more, L - 2]
         d["camera"] = cam_top(x=70.0 + e, y=72.5 + e, h=cam_h)
+    if extra.get("step_tray"):
+        st = extra["step_tray"]
+        # 精确映射 分拣小车.STEP 实车坐标: gx = Z_sw + 61 (0..135), gy = X_sw + 74 (0..168)
+        # 实车 D435i 相机: (-16.3, 296.6, 129.1) 俯角 50° -> (gx=190.1, gy=57.7, h=156.1), 注视 (59.1, 57.7, 0)
+        cam_step = {"pos": (190.1, 57.7, 156.1), "look": (59.1, 57.7, 0.0)}
+        e_allow = max(1.0, tip - 1.0)
+        if st == "steporig":
+            x0, x1, y0, y1 = -7.0, 96.0, -29.0, 177.0
+            d["floor"] = {"rect": [x0, y0, x1, y1]}
+            d["drop"] = [135.0, 74.0, 0.0]
+            d["park"] = [135.0, 74.0, 0.0]
+            d["travel"] = [135.0, 146.0, L - 2]
+            d["tray"] = [x0 - 2.0, y0 - e_allow, x1 + e_allow, y1 + e_allow]  # -Z 竖墙, ±X 45°斜墙
+        elif st == "stepside160":
+            x0, x1, y0, y1 = -15.0, 145.0, -16.0, 144.0
+            d["floor"] = {"rect": [x0, y0, x1, y1]}
+            d["drop"] = [71.0, 168.0, 0.0]
+            d["park"] = [71.0, 168.0, 0.0]
+            d["travel"] = [135.0, 168.0, L - 2]
+            d["tray"] = [x0 - e_allow, y0 - e_allow, x1 + e_allow, y1 + e_allow]
+        elif st == "stepc45":
+            x0, x1, y0, y1 = -15.0, 143.0, -16.0, 168.0
+            d["floor"] = {"rect": [x0, y0, x1, y1], "cut": (1.0, 1.0, 223.0)}
+            d["drop"] = [133.0, 152.0, 0.0]
+            d["park"] = [133.0, 152.0, 0.0]
+            d["travel"] = [135.0, 168.0, L - 2]
+            d["tray"] = [x0 - e_allow, y0 - e_allow, x1 + e_allow, y1 + e_allow]
+        d["work_area"] = [d["tray"][0] - 4.0, d["tray"][1] - 4.0, d["tray"][2] + 4.0, d["tray"][3] + 4.0]
+        d["camera"] = cam_step
     return d
 
 
@@ -123,6 +152,8 @@ def parse_design(name):
             kw.update(place_err=e, clearance=max(1.5, e), open_margin=max(3.0, e + 1.5))
         elif flag.startswith("w"):
             kw["width"] = int(flag[1:])
+        elif flag in ("steporig", "stepside160", "stepc45"):
+            kw["step_tray"] = flag
         elif flag.startswith("st"):  # 叠着的块: 指尖离它底面多高
             kw["stack_tip"] = float(flag[2:])
         elif flag == "pt":  # 场景里多放尖顶货物 (四棱锥、圆锥、三棱锥), 照尖顶的夹法下爪
