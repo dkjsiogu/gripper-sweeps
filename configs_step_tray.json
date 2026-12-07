@@ -1,0 +1,21 @@
+[
+  {"name": "t12_orig_a5",    "args": "--n 12 --L 38 --T 3 --offset 0 --phis -90 0 90 --tray preset=step_orig slope_h=10 allow=5"},
+  {"name": "t12_orig_a75",   "args": "--n 12 --L 38 --T 3 --offset 0 --phis -90 0 90 --tray preset=step_orig slope_h=10 allow=7.5"},
+  {"name": "t12_front",      "args": "--n 12 --L 38 --T 3 --offset 0 --phis -90 0 90 --tray preset=step_front slope_h=10 allow=7.5"},
+  {"name": "t12_c45",        "args": "--n 12 --L 38 --T 3 --offset 0 --phis -45 0 45 --tray preset=step_c45 slope_h=10 allow=7.5"},
+  {"name": "t12_c45_big",    "args": "--n 12 --L 38 --T 3 --offset 0 --phis -45 0 45 --tray preset=step_c45_big slope_h=10 allow=7.5"},
+  {"name": "t12_c45_max",    "args": "--n 12 --L 38 --T 3 --offset 0 --phis -45 0 45 --tray preset=step_c45_max slope_h=10 allow=7.5"},
+  {"name": "t12_c45_rect",   "args": "--n 12 --L 38 --T 3 --offset 0 --phis -45 0 45 --tray preset=step_c45_rect slope_h=10 allow=7.5"},
+  {"name": "t12_c45_350",    "args": "--n 12 --L 38 --T 3 --offset 0 --phis -45 0 45 --tray preset=step_c45_350 slope_h=10 allow=7.5"},
+  {"name": "t12_side90",     "args": "--n 12 --L 38 --T 3 --offset 0 --phis -90 0 90 --tray preset=step_side90 slope_h=10 allow=7.5"},
+  {"name": "t12_side160",    "args": "--n 12 --L 38 --T 3 --offset 0 --phis -90 0 90 --tray preset=step_side160 slope_h=10 allow=7.5"},
+  {"name": "t14_orig_a5",    "args": "--n 14 --L 38 --T 3 --offset 0 --phis -90 0 90 --tray preset=step_orig slope_h=10 allow=5"},
+  {"name": "t14_front",      "args": "--n 14 --L 38 --T 3 --offset 0 --phis -90 0 90 --tray preset=step_front slope_h=10 allow=7.5"},
+  {"name": "t14_c45",        "args": "--n 14 --L 38 --T 3 --offset 0 --phis -45 0 45 --tray preset=step_c45 slope_h=10 allow=7.5"},
+  {"name": "t14_c45_big",    "args": "--n 14 --L 38 --T 3 --offset 0 --phis -45 0 45 --tray preset=step_c45_big slope_h=10 allow=7.5"},
+  {"name": "t14_c45_max",    "args": "--n 14 --L 38 --T 3 --offset 0 --phis -45 0 45 --tray preset=step_c45_max slope_h=10 allow=7.5"},
+  {"name": "t14_c45_rect",   "args": "--n 14 --L 38 --T 3 --offset 0 --phis -45 0 45 --tray preset=step_c45_rect slope_h=10 allow=7.5"},
+  {"name": "t14_c45_350",    "args": "--n 14 --L 38 --T 3 --offset 0 --phis -45 0 45 --tray preset=step_c45_350 slope_h=10 allow=7.5"},
+  {"name": "t14_side90",     "args": "--n 14 --L 38 --T 3 --offset 0 --phis -90 0 90 --tray preset=step_side90 slope_h=10 allow=7.5"},
+  {"name": "t14_side160",    "args": "--n 14 --L 38 --T 3 --offset 0 --phis -90 0 90 --tray preset=step_side160 slope_h=10 allow=7.5"}
+]

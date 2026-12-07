@@ -72,16 +72,34 @@ def main():
                  ENTRIES=a.entries, DRAGS=a.drags, PHIS=a.phis)
     over = {}
     for kv in a.tray:
-        k, v = kv.split("=")
-        over[k] = float(v)
+        k, v = kv.split("=", 1)
+        if k == "preset":
+            over[k] = v
+        elif k in ("strict", "dyn350"):
+            over[k] = int(v)
+        else:
+            over[k] = float(v)
     D = cb.corner_design(**over)
     lib = sc.library(sc.load_rounds(a.data))
     rng = np.random.default_rng(a.seed)
     trays = []
-    while len(trays) < a.trays:
+    attempts = 0
+    max_attempts = max(a.trays * 15, 200)
+    while len(trays) < a.trays and attempts < max_attempts:
+        attempts += 1
         b = cb.corner_scene(D, lib, a.n, rng)
         if b is not None:
             trays.append(b)
+    pack_rate = len(trays) / max(attempts, 1)
+    if not trays:
+        row = {"name": a.name, "sigma": a.sense[0], "trays": 0, "n": a.n, "correct": 0.0,
+               "score": 0.0, "t": 0.0, "wrong": 0, "pack_rate": 0.0, "pack_attempts": attempts,
+               "stats": {}, "per_tray": [], "why": {"pack_fail": attempts}, "params": {}, "tray": over, "wall_s": 0.0}
+        Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+        with open(a.out, "a") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        print("RESULT", a.name, "PACK_FAIL", attempts, flush=True)
+        return
     params = {k: getattr(cb.P, k) for k in vars(cb.P) if not k.startswith("_")}
     params = {k: (list(v) if isinstance(v, tuple) else v) for k, v in params.items()}
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
@@ -97,12 +115,13 @@ def main():
             why.update(r["why"])
         row = {"name": a.name, "sigma": sigma, "trays": N, "n": n, "correct": tot["correct"] / (N * n),
                "score": tot["score"] / N, "t": tot["t"] / N, "wrong": tot["wrong_blocks"],
+               "pack_rate": round(pack_rate, 3), "pack_attempts": attempts,
                "stats": {k: v for k, v in tot.items() if k not in ("correct", "score", "t", "wrong_blocks")},
                "per_tray": [r["correct"] for r in res], "why": dict(why.most_common(25)),
                "params": params, "tray": over, "wall_s": round(time.time() - t0, 1)}
         with open(a.out, "a") as f:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
-        print("RESULT", a.name, sigma, f"{row['correct']:.3f}", row["stats"], flush=True)
+        print("RESULT", a.name, sigma, f"{row['correct']:.3f}", f"pack={pack_rate:.2f}", row["stats"], flush=True)
 
 
 if __name__ == "__main__":

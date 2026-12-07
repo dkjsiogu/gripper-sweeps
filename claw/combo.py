@@ -134,19 +134,160 @@ DROP_G = (138.0, 145.0)
 @dataclass(frozen=True)
 class CornerDesign(sc.Design):
     ramp_len: float = 16.0
-    poly: tuple = ()      # 平底 (到坡顶 = 切线), F, 逆时针; 第 2 -> 3 条边是切线 (口)
+    poly: tuple = ()      # 平底 (到坡顶 = 切线), F, 逆时针; 落在 u=crest 的边是口
     flat: tuple = ()      # 放积木的平底 (到坡脚)
     funnel: tuple = ()    # 坡顶过去 (漏斗口, 爪子能伸过去的地方)
-    trav: tuple = ()      # 转轴能到的地方
+    trav: tuple = ()      # 转轴能到的外凸包
+    trav_cutouts: tuple = ()  # 转轴禁区 (凸多边形列表, 表达耦合非凸行程)
     drop: tuple = (0.0, 0.0)
     mouth_v: tuple = (0.0, 0.0)
+    rot_deg: float = 45.0     # F 相对原始坐标的旋转角 (用于调试绘图)
 
     @property
     def mouth(self):
         return self.mouth_v
 
 
-def corner_design(slope_h=6.0, ramp_len=16.0, allow=3.0, **kw):
+def _rot_pts(pts, deg):
+    """将 SolidWorks (X, Z) 旋转使 +u 指向出口方向 deg (0°=+Z, 45°=+X+Z, 90°=+X)。"""
+    r = math.radians(deg)
+    ux, uz = math.sin(r), math.cos(r)
+    vx, vz = -uz, ux  # 保持右手系 (u x v = +1)
+    p = np.asarray(pts, float)
+    return np.stack([p[..., 0] * ux + p[..., 1] * uz, p[..., 0] * vx + p[..., 1] * vz], axis=-1)
+
+
+def _clip_ccw(poly, a, b, c):
+    """用半平面 a*x + b*y <= c 裁剪逆时针凸多边形。"""
+    pts = list(map(lambda p: np.asarray(p, float), poly))
+    out = []
+    n = len(pts)
+    if n == 0:
+        return np.zeros((0, 2))
+    for i in range(n):
+        p, q = pts[i], pts[(i + 1) % n]
+        fp = a * p[0] + b * p[1] - c
+        fq = a * q[0] + b * q[1] - c
+        if fp <= 1e-9:
+            out.append(p)
+        if (fp <= 1e-9) != (fq <= 1e-9):
+            t = fp / (fp - fq)
+            out.append(p + t * (q - p))
+    if len(out) < 3:
+        return np.zeros((0, 2))
+    # 去重过近点
+    res = [out[0]]
+    for p in out[1:]:
+        if np.hypot(*(p - res[-1])) > 1e-5:
+            res.append(p)
+    if len(res) > 1 and np.hypot(*(res[-1] - res[0])) < 1e-5:
+        res.pop()
+    return np.array(res, float)
+
+
+def _hull_ccw(pts):
+    h = cv2.convexHull(np.asarray(pts, np.float32)).reshape(-1, 2).astype(float)
+    if cv2.contourArea(h.astype(np.float32), oriented=True) < 0:
+        h = h[::-1]
+    return h
+
+
+def step_design(preset, slope_h=10.0, ramp_len=None, allow=3.0, strict=0, dyn350=0, **kw):
+    """基于实车 STEP 装配精确三维行程的托盘设计。
+    原始坐标 (X, Z): X 为左右横梁轴, Z 为前后光轴 (+Z 朝双目/原漏斗)。
+    精确三维可达范围 (含 3mm 安全裕量):
+      Z_jaw in [-61, +74] (若 dyn350=1 则 [-51, +74], Z 电机全程不超 350 mm 外框)
+      X_jaw in [-74, +94], 减去两个耦合禁角:
+        后右 (电机加固肋板): X > +72 且 Z < -31
+        前左 (侧视相机):     X < -62 且 Z > +52
+      若 strict=1: 仅用严格内接矩形 X in [-62, +72], Z in [-61, +74]
+    """
+    specs = {
+        # (deg, x0, x1, z0, z1, extra_cuts[(a,b,c)], u_crest, def_rlen, drop_xz, fun_ext_u)
+        "step_orig":     (0.0,  -103, +103, -68, +59, [],                            59.0, 24.0, (0.0,  74.0), 45.0),
+        "step_front":    (0.0,   -89,  +87, -76, +64, [],                            64.0, 20.0, (0.0,  74.0), 45.0),
+        "step_c45":      (45.0,  -89,  +89, -76, +80, [],                            74.0, 20.0, (72.0, 72.0), 55.0),
+        "step_c45_big":  (45.0,  -90,  +94, -76, +82, [(1, -1, 155), (-1, 1, 160)],  82.0, 20.0, (78.0, 72.0), 55.0),
+        "step_c45_max":  (45.0,  -92,  +98, -76, +84, [(1, -1, 158), (-1, 1, 162)],  88.0, 18.0, (82.0, 72.0), 55.0),
+        "step_c45_rect": (45.0,  -78,  +86, -76, +80, [],                            78.0, 20.0, (70.0, 70.0), 55.0),
+        "step_c45_350":  (45.0,  -90,  +94, -66, +82, [(1, -1, 148), (-1, 1, 160)],  82.0, 20.0, (78.0, 72.0), 55.0),
+        "step_side90":   (90.0,  -90,  +78, -76, +82, [(-1, 1, 160)],                78.0, 20.0, (94.0, 10.0), 48.0),
+        "step_side160":  (90.0,  -90,  +88, -76, +84, [],                            88.0, 18.0, (94.0, 10.0), 48.0),
+    }
+    if preset not in specs:
+        raise ValueError(f"unknown preset {preset!r}")
+    deg, x0, x1, z0, z1, cuts, uc, def_rlen, drop_xz, fun_ext = specs[preset]
+    if ramp_len is None:
+        ramp_len = def_rlen
+    if preset == "step_c45_rect":
+        strict = 1
+    if preset == "step_c45_350":
+        dyn350 = 1
+
+    # 1. 在原始 (X, Z) 中构造逆时针凸多边形 (注意: X向右、Z向上时逆时针为 (x0,z0)->(x1,z0)->(x1,z1)->(x0,z1))
+    poly_xz = np.array([(x0, z0), (x1, z0), (x1, z1), (x0, z1)], float)
+    for a, b, c in cuts:
+        poly_xz = _clip_ccw(poly_xz, a, b, c)
+    # 旋转到 F 坐标 (+u 朝坡顶出口)
+    P = _rot_pts(poly_xz, deg)
+    # 若多边形是顺时针 (旋转后保持手性; 保险检查)
+    if cv2.contourArea(P.astype(np.float32), oriented=True) < 0:
+        P = P[::-1]
+    # 按坡顶 u <= uc 裁剪
+    P = _clip_ccw(P, 1.0, 0.0, uc)
+    uf = uc - ramp_len
+    flat = _clip_ccw(P, 1.0, 0.0, uf)
+    # 找落在坡顶 u == uc 上的口边界
+    mouth_pts = P[P[:, 0] >= uc - 0.5]
+    va, vb = float(mouth_pts[:, 1].min()), float(mouth_pts[:, 1].max())
+    # 漏斗区: 从坡顶口往 +u 延伸 fun_ext, 且包住 drop 点
+    drop_f = _rot_pts(np.array(drop_xz), deg)
+    fun_pts = np.vstack([
+        mouth_pts,
+        np.array([[uc + fun_ext, va - 6.0], [uc + fun_ext, vb + 6.0],
+                  [drop_f[0] + 25.0, drop_f[1] - 25.0], [drop_f[0] + 25.0, drop_f[1] + 25.0],
+                  [drop_f[0] - 25.0, drop_f[1] - 25.0], [drop_f[0] - 25.0, drop_f[1] + 25.0]])
+    ])
+    hull = _hull_ccw(fun_pts)
+
+    # 2. 精确龙门可达范围 (含耦合禁区)
+    zj0 = -51.0 if dyn350 else -61.0
+    zj1 = 74.0
+    if strict:
+        xj0, xj1 = -62.0, 72.0
+        cutouts_xz = []
+    else:
+        xj0, xj1 = -74.0, 94.0
+        cutouts_xz = [
+            [(72.0, -90.0), (120.0, -90.0), (120.0, -31.0), (72.0, -31.0)],   # 后右电机肋板
+            [(-100.0, 52.0), (-62.0, 52.0), (-62.0, 100.0), (-100.0, 100.0)], # 前左侧视相机
+        ]
+    T = _rot_pts(np.array([(xj0, zj0), (xj1, zj0), (xj1, zj1), (xj0, zj1)], float), deg)
+    if cv2.contourArea(T.astype(np.float32), oriented=True) < 0:
+        T = T[::-1]
+    cuts_f = []
+    for c_xz in cutouts_xz:
+        cf = _rot_pts(np.array(c_xz, float), deg)
+        if cv2.contourArea(cf.astype(np.float32), oriented=True) < 0:
+            cf = cf[::-1]
+        cuts_f.append(tuple(map(tuple, cf)))
+
+    return CornerDesign(
+        floor=(float(P[:, 0].min()), float(P[:, 1].min()), float(uf), float(P[:, 1].max())),
+        crest=float(uc), slope_h=slope_h, ramp=1.0, allow=allow,
+        travel=(float(T[:, 0].min()), float(T[:, 1].min()), float(T[:, 0].max()), float(T[:, 1].max())),
+        servo=(-180.0, 180.0), ramp_len=ramp_len,
+        poly=tuple(map(tuple, P)), flat=tuple(map(tuple, flat)), funnel=tuple(map(tuple, hull)),
+        trav=tuple(map(tuple, T)), trav_cutouts=tuple(cuts_f),
+        drop=(float(drop_f[0]), float(drop_f[1])), mouth_v=(va, vb), rot_deg=deg, **kw
+    )
+
+
+def corner_design(slope_h=6.0, ramp_len=None, allow=3.0, preset=None, **kw):
+    if preset:
+        return step_design(preset, slope_h=slope_h, ramp_len=ramp_len, allow=allow, **kw)
+    if ramp_len is None:
+        ramp_len = 16.0
     x0, x1 = FLOOR_X
     y0, y1 = FLOOR_Y
     P = to_F(np.array([(x0, y0), (x1, y0), (x1, CUT - x1), (CUT - y1, y1), (x0, y1)]))
@@ -176,7 +317,12 @@ _in_travel0 = sc.in_travel
 
 def _in_travel(d, c):
     if isinstance(d, CornerDesign):
-        return in_convex(d.trav, c, 1e-6)
+        if not in_convex(d.trav, c, 1e-6):
+            return False
+        for cut in d.trav_cutouts:
+            if in_convex(cut, c, -1e-6):
+                return False
+        return True
     return _in_travel0(d, c)
 
 
@@ -211,16 +357,23 @@ def _build_tray(self, d, blocks):
     self.alive, self.blocks = [], []
     wf = pymunk.ShapeFilter(categories=ss.CAT_WALL, mask=ss.CAT_BLOCK)
     Q = offset_convex(np.array(d.poly), 2.0)  # 斜墙: 积木能推上去一点点
+    P_orig = np.array(d.poly)
     n = len(Q)
+    open_k = None
+    for k in range(n):
+        pa, pb = P_orig[k], P_orig[(k + 1) % n]
+        if pa[0] >= d.crest - 0.5 and pb[0] >= d.crest - 0.5:
+            open_k = k
+            break
     segs = []
     for k in range(n):
-        if k == 2:
-            continue  # 切线 = 坡顶 = 口
+        if k == open_k:
+            continue  # 坡顶 = 口
         a, b = Q[k], Q[(k + 1) % n]
         e = (b - a) / np.hypot(*(b - a))
-        if k == 1:
+        if open_k is not None and (k + 1) % n == open_k:
             b = b + 40 * e  # 漏斗口两边往外延一点
-        if k == 3:
+        if open_k is not None and k == (open_k + 1) % n:
             a = a - 40 * e
         segs.append((a - 2 * e, b + 2 * e))
     for a, b in segs:
@@ -253,8 +406,50 @@ def _build_tray(self, d, blocks):
 ss.World._build_tray = _build_tray
 
 
+def _sat_push(p, q, gap=0.4):
+    """两凸多边形重叠时把 p 推开的最小平移; 不重叠返回 None。"""
+    if (p[:, 0].max() + gap <= q[:, 0].min() or q[:, 0].max() + gap <= p[:, 0].min() or
+            p[:, 1].max() + gap <= q[:, 1].min() or q[:, 1].max() + gap <= p[:, 1].min()):
+        return None
+    best_d = 1e9
+    best_v = None
+    for poly in (p, q):
+        e = np.roll(poly, -1, axis=0) - poly
+        n = np.stack([e[:, 1], -e[:, 0]], 1)
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+        pa, qa = p @ n.T, q @ n.T
+        o1 = pa.max(0) + gap - qa.min(0)
+        o2 = qa.max(0) + gap - pa.min(0)
+        if np.any(o1 <= 0) or np.any(o2 <= 0):
+            return None
+        d = np.minimum(o1, o2)
+        k = int(np.argmin(d))
+        if d[k] < best_d:
+            best_d = float(d[k])
+            best_v = (-n[k] if o1[k] < o2[k] else n[k])
+    return best_v * best_d
+
+
+def _clamp_in_convex(poly, flat, a=None, n_in=None):
+    """把凸多边形 poly 平移回逆时针凸多边形 flat 内。"""
+    if a is None:
+        a = flat
+        e = np.roll(flat, -1, axis=0) - flat
+        el = np.hypot(e[:, 0], e[:, 1])
+        n_in = np.stack([-e[:, 1] / el, e[:, 0] / el], 1)
+    q = poly
+    for _ in range(3):
+        d = ((q[:, None, :] - a[None, :, :]) * n_in[None, :, :]).sum(2).min(0)
+        k = int(np.argmin(d))
+        if d[k] >= 0.0:
+            break
+        q = q + (-float(d[k]) + 0.05) * n_in[k]
+    return q
+
+
 def corner_scene(d, lib, n, rng):
-    """n 块 (最多 6 组, 每组至少 2 块), 随机摆在平底 (坡脚以内), 不叠, 可以贴着"""
+    """n 块 (最多 6 组, 每组至少 2 块), 随机摆在平底 (坡脚以内), 不叠, 可以贴着。
+    先试随机投放; 紧凑托盘放不下时退回到物理推开 (SAT 弛豫), 模拟人工理平。"""
     names = sorted(lib)
     groups = min(6, n // 2)
     chosen = list(rng.choice(names, size=groups, replace=False))
@@ -265,14 +460,14 @@ def corner_scene(d, lib, n, rng):
     rng.shuffle(todo)
     flat = np.array(d.flat)
     lo, hi = flat.min(axis=0), flat.max(axis=0)
-    for _attempt in range(50):
+    for _attempt in range(8):
         blocks = []
         scn = sc.Scene(d, [])
         ok = True
         for nm in todo:
             shapes = lib[nm]
             placed = False
-            for _try in range(600):
+            for _try in range(300):
                 poly0, h = shapes[rng.integers(len(shapes))]
                 a = rng.uniform(0, 2 * math.pi)
                 rot = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
@@ -291,6 +486,31 @@ def corner_scene(d, lib, n, rng):
                 break
         if ok:
             return blocks
+    # 退回到 SAT 推开弛豫 (紧凑托盘 / 14 块)
+    e = np.roll(flat, -1, axis=0) - flat
+    el = np.hypot(e[:, 0], e[:, 1])
+    n_in = np.stack([-e[:, 1] / el, e[:, 0] / el], 1)
+    for _attempt in range(10):
+        polys, heights = [], []
+        for nm in todo:
+            poly0, h = lib[nm][rng.integers(len(lib[nm]))]
+            a = rng.uniform(0, 2 * math.pi)
+            rot = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
+            p = _clamp_in_convex(poly0 @ rot.T + rng.uniform(lo, hi), flat, flat, n_in)
+            polys.append(p)
+            heights.append(h)
+        for _it in range(120):
+            any_ov = False
+            for i in range(len(polys)):
+                for j in range(i + 1, len(polys)):
+                    mv = _sat_push(polys[i], polys[j], 0.4)
+                    if mv is not None:
+                        any_ov = True
+                        polys[i] = _clamp_in_convex(polys[i] + 0.55 * mv, flat, flat, n_in)
+                        polys[j] = _clamp_in_convex(polys[j] - 0.55 * mv, flat, flat, n_in)
+            if not any_ov and all(all_in_convex(flat, p, 1e-3) for p in polys):
+                return [{"poly": p, "name": str(nm), "keep": False, "height": h}
+                        for p, nm, h in zip(polys, todo, heights)]
     return None
 
 
