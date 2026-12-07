@@ -1,0 +1,8 @@
+[
+  {"name": "st_side160_orig_dfov_side", "design": "L54_stepside160_st7_w20_t25_open56_mu80_dfov_side", "scenes": "flat,s2,n14s2", "n": 60, "noise": "mid"},
+  {"name": "st_side160_cam192_w20",      "design": "L54_stepside160_cam192_st7_w20_t25_open56_mu80", "scenes": "flat,s2,n14s2", "n": 60, "noise": "mid"},
+  {"name": "st_side160_cam234_w20",      "design": "L54_stepside160_cam234_st7_w20_t25_open56_mu80", "scenes": "flat,s2,n14s2", "n": 60, "noise": "mid"},
+  {"name": "st_side160_cam234_dfov",     "design": "L54_stepside160_cam234_st7_w20_t25_open56_mu80_dfov", "scenes": "flat,s2,n14s2", "n": 60, "noise": "mid"},
+  {"name": "st_side160_cam234_dfov_side","design": "L54_stepside160_cam234_st7_w20_t25_open56_mu80_dfov_side", "scenes": "flat,s2,n14s2", "n": 60, "noise": "mid"},
+  {"name": "st_c45_cam234_dfov",         "design": "L54_stepc45_cam234_st7_w20_t25_open56_mu80_dfov", "scenes": "flat,s2,n14s2", "n": 60, "noise": "mid"}
+]

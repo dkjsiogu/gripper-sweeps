@@ -80,8 +80,16 @@ def design(L=54.0, finger=50.0, push=6, minz=150.0, side_cam=False, tip=9.0, sha
     if extra.get("step_tray"):
         st = extra["step_tray"]
         # 精确映射 分拣小车.STEP 实车坐标: gx = Z_sw + 61 (0..135), gy = X_sw + 74 (0..168)
-        # 实车 D435i 相机: (-16.3, 296.6, 129.1) 俯角 50° -> (gx=190.1, gy=57.7, h=156.1), 注视 (59.1, 57.7, 0)
-        cam_step = {"pos": (190.1, 57.7, 156.1), "look": (59.1, 57.7, 0.0)}
+        # 实车 D435i 相机默认: (-16.3, 296.6, 129.1) 俯角 50° -> (gx=190.1, gy=57.7, h=156.1)
+        cam_mode = extra.get("step_cam", "orig")
+        if cam_mode == "hi192":
+            # 挂在 #134 涨紧轮正下方: X=-10, Y=332, Z=138 (抬高+35.4mm, 俯角56°), 注视 (-10, 140.5, +8)
+            cam_step = {"pos": (199.0, 64.0, 191.5), "look": (69.0, 64.0, 0.0)}
+        elif cam_mode == "hi234":
+            # 挂在 #114 顶框底面 (#132后、#92前、#148上纯净空腔): X=-10, Y=374, Z=118 (抬高+77.4mm, 俯角65°), 注视 (-10, 140.5, +8)
+            cam_step = {"pos": (179.0, 64.0, 233.5), "look": (69.0, 64.0, 0.0)}
+        else:
+            cam_step = {"pos": (190.1, 57.7, 156.1), "look": (59.1, 57.7, 0.0)}
         e_allow = max(1.0, tip - 1.0)
         if st == "steporig":
             x0, x1, y0, y1 = -7.0, 96.0, -29.0, 177.0
@@ -154,6 +162,8 @@ def parse_design(name):
             kw["width"] = int(flag[1:])
         elif flag in ("steporig", "stepside160", "stepc45"):
             kw["step_tray"] = flag
+        elif flag in ("cam192", "cam234"):
+            kw["step_cam"] = "hi" + flag[3:]
         elif flag.startswith("st"):  # 叠着的块: 指尖离它底面多高
             kw["stack_tip"] = float(flag[2:])
         elif flag == "pt":  # 场景里多放尖顶货物 (四棱锥、圆锥、三棱锥), 照尖顶的夹法下爪
@@ -220,9 +230,14 @@ def camera_list(d):
     e = d["ext"]
     color = Camera(c["pos"], c["look"])
     colors = [color]
-    if d["side_cam"]:  # 现在车上就有的侧面广角相机 (整机模型位置 (64, -78, 190)), 彩色
-        colors.append(Camera((64.0 + e, -78.0 + e, 190.0), (64.0 + e, 72.0 + e, 20.0), fx=620.0, fy=620.0, w=1920, h=1080,
-                             cx=960, cy=540))
+    if d["side_cam"]:  # 现在车上就有的侧面广角相机 (彩色)
+        if d.get("step_tray"):
+            # 分拣小车.STEP 实测 #119 60无畸变相机: X=-131.8, Y=285.0, Z=+9.4 -> (gx=70.4, gy=-57.8, h=144.5)
+            colors.append(Camera((70.4, -57.8, 144.5), (65.0, 64.0, 20.0), fx=620.0, fy=620.0, w=1920, h=1080,
+                                 cx=960, cy=540))
+        else:
+            colors.append(Camera((64.0 + e, -78.0 + e, 190.0), (64.0 + e, 72.0 + e, 20.0), fx=620.0, fy=620.0, w=1920, h=1080,
+                                 cx=960, cy=540))
     # D435i 深度 848x480: 视场 87 x 58 度 (比彩色宽)
     deep = Camera(c["pos"], c["look"], fx=446.8, fy=433.0, w=848, h=480, cx=424, cy=240)
     return color, colors, deep
