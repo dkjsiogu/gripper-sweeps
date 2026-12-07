@@ -11,37 +11,45 @@ on:
       scene:
         description: 场景 (逗号分隔)
         default: "flat,s2"
+      limit:
+        description: 最多跑前几个配置 (0=全部)
+        default: "0"
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: 装依赖
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q cmake ninja-build g++ libopencv-dev pkg-config
-      - name: 编 grasp_plan
-        run: |
-          cmake -S stack/planner/src -B build -G Ninja -DVISION_WITH_ARAVIS=OFF -DVISION_WITH_REALSENSE=OFF -DVISION_WITH_CUDA=OFF
-          cmake --build build --target grasp_plan -j2
-          ls -la build/apps/grasp_plan/grasp_plan
-      - uses: actions/upload-artifact@v4
-        with:
-          name: grasp-plan
-          path: build/apps/grasp_plan/grasp_plan
+    uses: dkjsiogu/dev-build-hub/.github/workflows/reusable-cpp.yml@v1
+    with:
+      project-path: 'stack/planner/src'
+      build-dir: 'build'
+      build-type: 'Release'
+      runner: 'ubuntu-22.04'
+      apt-packages: 'libopencv-dev'
+      cmake-args: '-DVISION_WITH_ARAVIS=OFF -DVISION_WITH_REALSENSE=OFF -DVISION_WITH_CUDA=OFF'
+      build-targets: 'grasp_plan'
+      run-ctest: false
+      upload-artifacts: true
+      artifact-path: 'build/apps/grasp_plan/grasp_plan'
+      artifact-name: 'grasp-plan'
+    secrets: inherit
+
   plan:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.m.outputs.matrix }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: m
         env:
           CFG: ${{ inputs.configs }}
+          LIMIT: ${{ inputs.limit }}
         run: |
-          echo "matrix=$(jq -c '{include: .}' "$CFG")" >> "$GITHUB_OUTPUT"
+          if [ "${LIMIT:-0}" -gt 0 ] 2>/dev/null; then
+            echo "matrix=$(jq -c --argjson n "$LIMIT" '{include: .[:$n]}' "$CFG")" >> "$GITHUB_OUTPUT"
+          else
+            echo "matrix=$(jq -c '{include: .}' "$CFG")" >> "$GITHUB_OUTPUT"
+          fi
+
   run:
     needs: [build, plan]
     runs-on: ubuntu-22.04
@@ -50,8 +58,8 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: grasp-plan
           path: gp
@@ -59,20 +67,21 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q libopencv-core4.5d libopencv-imgproc4.5d libopencv-imgcodecs4.5d libopencv-highgui4.5d libopencv-calib3d4.5d python3-numpy
-          chmod +x gp/grasp_plan
-          ldd gp/grasp_plan | grep -i "not found" || true
+          chmod +x gp/build/apps/grasp_plan/grasp_plan
+          ldd gp/build/apps/grasp_plan/grasp_plan | grep -i "not found" || true
       - name: 仿真
         env:
           NAME: ${{ matrix.name }}
           DESIGN: ${{ matrix.design }}
           SCENE: ${{ inputs.scene }}
           SCENES: ${{ inputs.scenes }}
-          GP: ${{ github.workspace }}/gp/grasp_plan
+          GP: ${{ github.workspace }}/gp/build/apps/grasp_plan/grasp_plan
+          OUT_DIR: ${{ github.workspace }}/results
         run: |
-          mkdir -p results
+          mkdir -p "$OUT_DIR"
           cd stack/sim
-          python3 run.py "$DESIGN" --scene "$SCENE" --scenes "$SCENES" --jobs 2 --out "${{ github.workspace }}/results/$NAME.json" | tee "${{ github.workspace }}/results/$NAME.log"
-      - uses: actions/upload-artifact@v4
+          python3 run.py "$DESIGN" --scene "$SCENE" --scenes "$SCENES" --jobs 2 --out "$OUT_DIR/$NAME.json" | tee "$OUT_DIR/$NAME.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: res-${{ matrix.name }}
           path: results/*
