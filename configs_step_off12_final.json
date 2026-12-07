@@ -1,0 +1,6 @@
+[
+  {"name": "f_s1_side160c_off12_m8",     "preset": "step_side160c", "n": 12, "trays": 48, "sigma": 1.0, "L": 20.0, "T": 2.5, "G_OPEN": 56.0, "OFF": 12.0, "MU_PAD": 0.80, "PHIS": [-90, 0, 90]},
+  {"name": "f_s2_side160c_off12_m6",     "preset": "step_side160c", "n": 12, "trays": 48, "sigma": 2.0, "L": 20.0, "T": 2.5, "G_OPEN": 56.0, "OFF": 12.0, "MU_PAD": 0.60, "PHIS": [-90, 0, 90]},
+  {"name": "f_s2_n14_side160c_off12_m8", "preset": "step_side160c", "n": 14, "trays": 48, "sigma": 2.0, "L": 20.0, "T": 2.5, "G_OPEN": 56.0, "OFF": 12.0, "MU_PAD": 0.80, "PHIS": [-90, 0, 90]},
+  {"name": "f_s1_n14_side160c_off12_m8", "preset": "step_side160c", "n": 14, "trays": 48, "sigma": 1.0, "L": 20.0, "T": 2.5, "G_OPEN": 56.0, "OFF": 12.0, "MU_PAD": 0.80, "PHIS": [-90, 0, 90]}
+]
