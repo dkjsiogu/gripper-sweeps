@@ -1,0 +1,14 @@
+[
+  {"name": "s1_orig_L20_m8",      "args": "--n 12 --L 20 --T 2.5 --gopen 56 --mu-pad 0.80 --offset 0 --phis -90 0 90 --tray preset=step_orig slope_h=10 allow=7.5"},
+  {"name": "s1_front_L20_m8",     "args": "--n 12 --L 20 --T 2.5 --gopen 56 --mu-pad 0.80 --offset 0 --phis -90 0 90 --tray preset=step_front slope_h=10 allow=7.5"},
+  {"name": "s1_c45big_L20_m6",    "args": "--n 12 --L 20 --T 2.5 --gopen 56 --offset 0 --phis -45 0 45 --tray preset=step_c45_big slope_h=10 allow=7.5"},
+  {"name": "s1_c45big_L20_m8",    "args": "--n 12 --L 20 --T 2.5 --gopen 56 --mu-pad 0.80 --offset 0 --phis -45 0 45 --tray preset=step_c45_big slope_h=10 allow=7.5"},
+  {"name": "s1_c45max_L20_m8",    "args": "--n 12 --L 20 --T 2.5 --gopen 56 --mu-pad 0.80 --offset 0 --phis -45 0 45 --tray preset=step_c45_max slope_h=10 allow=7.5"},
+  {"name": "s1_side160c_L20_m6",  "args": "--n 12 --L 20 --T 2.5 --gopen 56 --offset 0 --phis -90 0 90 --tray preset=step_side160c slope_h=10 allow=7.5"},
+  {"name": "s1_side160c_L20_m8",  "args": "--n 12 --L 20 --T 2.5 --gopen 56 --mu-pad 0.80 --offset 0 --phis -90 0 90 --tray preset=step_side160c slope_h=10 allow=7.5"},
+  {"name": "s1_side160c_L24_m8",  "args": "--n 12 --L 24 --T 2.5 --gopen 56 --mu-pad 0.80 --offset 0 --phis -90 0 90 --tray preset=step_side160c slope_h=10 allow=7.5"},
+  {"name": "s1_n14_c45big_L20_m8","args": "--n 14 --L 20 --T 2.5 --gopen 56 --mu-pad 0.80 --offset 0 --phis -45 0 45 --tray preset=step_c45_big slope_h=10 allow=7.5"},
+  {"name": "s1_n14_c45max_L20_m8","args": "--n 14 --L 20 --T 2.5 --gopen 56 --mu-pad 0.80 --offset 0 --phis -45 0 45 --tray preset=step_c45_max slope_h=10 allow=7.5"},
+  {"name": "s1_n14_side160c_m8",  "args": "--n 14 --L 20 --T 2.5 --gopen 56 --mu-pad 0.80 --offset 0 --phis -90 0 90 --tray preset=step_side160c slope_h=10 allow=7.5"},
+  {"name": "s1_n14_side160_m8",   "args": "--n 14 --L 20 --T 2.5 --gopen 56 --mu-pad 0.80 --offset 0 --phis -90 0 90 --tray preset=step_side160 slope_h=10 allow=7.5"}
+]
