@@ -1,0 +1,7 @@
+[
+  {"name": "st_orig_w20_t25_o56",     "design": "L54_steporig_st7_w20_t25_open56_mu80"},
+  {"name": "st_side160_w16_t25_o56",  "design": "L54_stepside160_st7_w16_t25_open56_mu80"},
+  {"name": "st_side160_w20_t25_o56",  "design": "L54_stepside160_st7_w20_t25_open56_mu80"},
+  {"name": "st_side160_w24_t25_o56",  "design": "L54_stepside160_st7_w24_t25_open56_mu80"},
+  {"name": "st_side160_w20_o52",      "design": "L54_stepside160_st7_w20_t25_open52_mu80"}
+]

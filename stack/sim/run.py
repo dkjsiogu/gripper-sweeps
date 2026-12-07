@@ -85,14 +85,14 @@ def design(L=54.0, finger=50.0, push=6, minz=150.0, side_cam=False, tip=9.0, sha
         e_allow = max(1.0, tip - 1.0)
         if st == "steporig":
             x0, x1, y0, y1 = -7.0, 96.0, -29.0, 177.0
-            d["floor"] = {"rect": [x0, y0, x1, y1]}
+            d["floor"] = {"rect": [x0, y0, x1, y1], "cut": (1.0, 1.0, 9999.0)}
             d["drop"] = [135.0, 74.0, 0.0]
             d["park"] = [135.0, 74.0, 0.0]
             d["travel"] = [135.0, 146.0, L - 2]
             d["tray"] = [x0 - 2.0, y0 - e_allow, x1 + e_allow, y1 + e_allow]  # -Z 竖墙, ±X 45°斜墙
         elif st == "stepside160":
             x0, x1, y0, y1 = -15.0, 145.0, -16.0, 144.0
-            d["floor"] = {"rect": [x0, y0, x1, y1]}
+            d["floor"] = {"rect": [x0, y0, x1, y1], "cut": (1.0, 1.0, 9999.0)}
             d["drop"] = [71.0, 168.0, 0.0]
             d["park"] = [71.0, 168.0, 0.0]
             d["travel"] = [135.0, 168.0, L - 2]
