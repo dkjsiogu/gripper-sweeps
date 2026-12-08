@@ -54,9 +54,15 @@ struct Region {
   int solid = 0;
 };
 
+/// shift 为零时用夹爪中点查询，否则用指令坐标查询。
+std::vector<Region> build_regions(const std::vector<Part>& parts, Pt shift, double tip, const std::vector<Solid>& solids);
+int hits_regions(const std::vector<Region>& regs, Pt c);
+int sweeps_regions(const std::vector<Region>& regs, Pt a, Pt b);
+
 /// 平移高度上的可达图。坐标是龙门指令坐标; 夹爪中点 = 指令 + shift (roll 偏心)
 class Map {
  public:
+  Map(std::vector<Region> regions, Pt travel);
   Map(std::vector<Part> parts, Pt shift, double tip, std::vector<Solid> solids, Pt travel);
 
   /// 从 start 到 goal 的路 (指令坐标, 不含 start, 含 goal), 尽量少拐; 走不到返回空

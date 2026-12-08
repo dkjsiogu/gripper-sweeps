@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <deque>
 #include <limits>
 
 namespace vision::task::reach {
@@ -39,24 +38,6 @@ Region region(const Poly& part, const Poly& solid, double margin) {
     }
   }
   return r;
-}
-
-std::vector<Region> regions(const std::vector<Part>& parts, Pt shift, double tip, const std::vector<Solid>& solids) {
-  std::vector<Region> out;
-  for (const auto& p : parts) {
-    for (std::size_t j = 0; j < solids.size(); ++j) {
-      const Solid& s = solids[j];
-      if (tip + p.z0 >= s.top + p.down || tip + p.z1 <= 0 || s.poly.empty()) continue;  // 高度上够不着
-      Region r = region(p.poly, s.poly, p.side + s.margin);
-      for (auto& q : r.strips) {  // 夹爪中点 -> 指令坐标
-        const double d = q.nx * shift.x + q.ny * shift.y;
-        q.lo -= d, q.hi -= d;
-      }
-      r.solid = static_cast<int>(j);
-      out.push_back(std::move(r));
-    }
-  }
-  return out;
 }
 
 bool contains(const Region& r, Pt c) {
@@ -115,49 +96,88 @@ double separation(const Poly& a, const Poly& b) {
   return best;
 }
 
-int hits(const std::vector<Part>& parts, Pt c, double tip, const std::vector<Solid>& solids) {
-  for (const auto& r : regions(parts, {0, 0}, tip, solids)) {
+std::vector<Region> build_regions(const std::vector<Part>& parts, Pt shift, double tip, const std::vector<Solid>& solids) {
+  std::vector<Region> out;
+  for (const auto& p : parts) {
+    for (std::size_t j = 0; j < solids.size(); ++j) {
+      const Solid& s = solids[j];
+      if (tip + p.z0 >= s.top + p.down || tip + p.z1 <= 0 || s.poly.empty()) continue;  // 高度上够不着
+      Region r = region(p.poly, s.poly, p.side + s.margin);
+      for (auto& q : r.strips) {  // 夹爪中点 -> 指令坐标
+        const double d = q.nx * shift.x + q.ny * shift.y;
+        q.lo -= d, q.hi -= d;
+      }
+      r.solid = static_cast<int>(j);
+      out.push_back(std::move(r));
+    }
+  }
+  return out;
+}
+
+int hits_regions(const std::vector<Region>& regs, Pt c) {
+  for (const auto& r : regs) {
     if (contains(r, c)) return r.solid;
   }
   return -1;
 }
 
-int sweeps(const std::vector<Part>& parts, Pt a, Pt b, double tip, const std::vector<Solid>& solids) {
-  for (const auto& r : regions(parts, {0, 0}, tip, solids)) {
+int sweeps_regions(const std::vector<Region>& regs, Pt a, Pt b) {
+  for (const auto& r : regs) {
     if (crosses(r, a, b)) return r.solid;
   }
   return -1;
 }
 
-Map::Map(std::vector<Part> parts, Pt shift, double tip, std::vector<Solid> solids, Pt travel)
-    : regions_(regions(parts, shift, tip, solids)), travel_(travel) {}
-
-bool Map::free_segment(Pt a, Pt b) const {
-  for (const auto& r : regions_) {
-    if (crosses(r, a, b)) return false;
-  }
-  return true;
+int hits(const std::vector<Part>& parts, Pt c, double tip, const std::vector<Solid>& solids) {
+  return hits_regions(build_regions(parts, {}, tip, solids), c);
 }
+
+int sweeps(const std::vector<Part>& parts, Pt a, Pt b, double tip, const std::vector<Solid>& solids) {
+  return sweeps_regions(build_regions(parts, {}, tip, solids), a, b);
+}
+
+Map::Map(std::vector<Region> regions, Pt travel) : regions_(std::move(regions)), travel_(travel) {}
+
+Map::Map(std::vector<Part> parts, Pt shift, double tip, std::vector<Solid> solids, Pt travel)
+    : Map(build_regions(parts, shift, tip, solids), travel) {}
+
+bool Map::free_segment(Pt a, Pt b) const { return sweeps_regions(regions_, a, b) < 0; }
 
 void Map::build() {
   nx_ = static_cast<int>(std::ceil(travel_.x / kStep)) + 1;
   ny_ = static_cast<int>(std::ceil(travel_.y / kStep)) + 1;
   sx_ = travel_.x / (nx_ - 1), sy_ = travel_.y / (ny_ - 1);
   std::vector<char> blocked(static_cast<std::size_t>(nx_ * ny_), 0);
-  for (auto r : regions_) {
-    for (auto& s : r.strips) s.lo -= kInflate, s.hi += kInflate;
-    for (int j = 0; j < ny_; ++j) {
+  for (const auto& r : regions_) {
+    if (r.strips.empty()) continue;
+    // 在行程的 X 范围内，每条膨胀后的带子都限制了可能相交的行。向外取整后再精确扫行。
+    double y0 = 0, y1 = travel_.y;
+    for (const auto& s : r.strips) {
+      if (s.ny == 0) continue;
+      const double dx = std::fabs(s.nx) < 1e-12 ? 0.0 : s.nx * travel_.x;
+      double lo = (s.lo - kInflate - std::max(0.0, dx)) / s.ny;
+      double hi = (s.hi + kInflate - std::min(0.0, dx)) / s.ny;
+      if (lo > hi) std::swap(lo, hi);
+      y0 = std::max(y0, lo), y1 = std::min(y1, hi);
+    }
+    if (y0 > y1) continue;
+    const int last = std::min(ny_ - 1, static_cast<int>(std::ceil(y1 / sy_)));
+    for (int j = static_cast<int>(std::floor(y0 / sy_)); j <= last; ++j) {
       const double y = j * sy_;
-      double x0 = -1e18, x1 = 1e18;
+      double x0 = -sx_, x1 = travel_.x + sx_;
       for (const auto& s : r.strips) {
         if (std::fabs(s.nx) < 1e-12) {
           const double d = s.ny * y;
-          if (d <= s.lo || d >= s.hi) x1 = -1e18;
+          if (d <= s.lo - kInflate || d >= s.hi + kInflate) {
+            x1 = x0;
+            break;
+          }
           continue;
         }
-        double u = (s.lo - s.ny * y) / s.nx, v = (s.hi - s.ny * y) / s.nx;
+        double u = (s.lo - kInflate - s.ny * y) / s.nx, v = (s.hi + kInflate - s.ny * y) / s.nx;
         if (u > v) std::swap(u, v);
         x0 = std::max(x0, u), x1 = std::min(x1, v);
+        if (x1 <= x0) break;
       }
       if (x1 <= x0 || x1 < 0 || x0 > travel_.x) continue;
       const int i0 = std::max(0, static_cast<int>(std::floor(x0 / sx_)) + 1);
@@ -166,7 +186,8 @@ void Map::build() {
     }
   }
   parent_.assign(static_cast<std::size_t>(nx_ * ny_), -1);
-  std::deque<int> queue;
+  std::vector<int> queue;
+  queue.reserve(parent_.size());
   // 起点 (投放点) 附近能直接走到的格子
   const int si = static_cast<int>(std::lround(built_from_.x / sx_)), sj = static_cast<int>(std::lround(built_from_.y / sy_));
   for (int dj = -3; dj <= 3; ++dj) {
@@ -180,9 +201,8 @@ void Map::build() {
     }
   }
   static const int kDir[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
-  while (!queue.empty()) {
-    const int k = queue.front();
-    queue.pop_front();
+  for (std::size_t head = 0; head < queue.size(); ++head) {
+    const int k = queue[head];
     for (const auto& d : kDir) {
       const int i = k % nx_ + d[0], j = k / nx_ + d[1];
       if (i < 0 || j < 0 || i >= nx_ || j >= ny_) continue;
@@ -195,12 +215,7 @@ void Map::build() {
   built_ = true;
 }
 
-bool Map::blocked_at(Pt c) const {
-  for (const auto& r : regions_) {
-    if (contains(r, c)) return true;
-  }
-  return false;
-}
+bool Map::blocked_at(Pt c) const { return hits_regions(regions_, c) >= 0; }
 
 int Map::entry(Pt start, Pt goal) {
   if (!built_ || built_from_.x != start.x || built_from_.y != start.y) built_from_ = start, build();

@@ -1,6 +1,7 @@
 // 抓取计划: 哪些积木能抓、先抓哪块、放哪一格 (以及带 roll 旋转轴时的最优抓取角)。规则见 sorter.hpp 开头
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -52,8 +53,9 @@ std::vector<P> outline(const Target& t) {
 }
 
 /// 两个凸多边形 (也可以是一条线段或一个点) 在 axis 方向上的投影分得开
-bool separated_along(const std::vector<P>& a, const std::vector<P>& b, P axis) {
-  auto span = [&](const std::vector<P>& poly) {
+template <class A, class B>
+bool separated_along(const A& a, const B& b, P axis) {
+  auto span = [&](const auto& poly) {
     double lo = std::numeric_limits<double>::max(), hi = -lo;
     for (const auto& p : poly) {
       const double d = p.x * axis.x + p.y * axis.y;
@@ -67,19 +69,41 @@ bool separated_along(const std::vector<P>& a, const std::vector<P>& b, P axis) {
   return ahi < blo || bhi < alo;
 }
 
+template <class A, class B>
+bool separated_by_edge(const A& a, const B& b) {
+  if (a.size() < 2) return false;
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    const P p = a[i], q = a[(i + 1) % a.size()];
+    if (separated_along(a, b, {q.y - p.y, p.x - q.x})) return true;
+  }
+  return false;
+}
+
 /// 两个凸多边形有没有重叠 (分离轴定理: 找不到一个方向把它们分开, 就是重叠)
 bool overlaps(const std::vector<P>& a, const std::vector<P>& b) {
-  for (const auto* poly : {&a, &b}) {
-    const std::size_t n = poly->size();
-    if (n < 2) continue;
-    for (std::size_t i = 0; i < n; ++i) {
-      const P p = (*poly)[i], q = (*poly)[(i + 1) % n];
-      if (separated_along(a, b, {q.y - p.y, p.x - q.x})) return false;
-    }
-  }
+  if (separated_by_edge(a, b) || separated_by_edge(b, a)) return false;
   // 两个都是点: 上面没有可试的方向
   if (a.size() < 2 && b.size() < 2) return std::hypot(a[0].x - b[0].x, a[0].y - b[0].y) < 1e-9;
   return !separated_along(a, b, {1, 0}) && !separated_along(a, b, {0, 1});
+}
+
+struct Aabb {
+  double x0, y0, x1, y1;
+};
+
+template <class Poly>
+Aabb bounds(const Poly& poly) {
+  Aabb a{poly[0].x, poly[0].y, poly[0].x, poly[0].y};
+  for (const P p : poly) {
+    a.x0 = std::min(a.x0, p.x), a.x1 = std::max(a.x1, p.x);
+    a.y0 = std::min(a.y0, p.y), a.y1 = std::max(a.y1, p.y);
+  }
+  return a;
+}
+
+bool overlaps_box(const std::array<P, 4>& box, const Aabb& ba, const std::vector<P>& poly, const Aabb& pa) {
+  if (ba.x1 < pa.x0 || pa.x1 < ba.x0 || ba.y1 < pa.y0 || pa.y1 < ba.y0) return false;
+  return !separated_by_edge(box, poly) && !separated_by_edge(poly, box);
 }
 
 double point_to_segment(P p, P a, P b) {
@@ -102,17 +126,18 @@ double gap(const std::vector<P>& a, const std::vector<P>& b) {
   return best;
 }
 
+using FingerBoxes = std::array<std::array<P, 4>, 2>;
+
 /// 两根手指占的地方 (每边再加上 clearance), 沿合拢方向 phi_rad 从离中心 in 到 open/2 + finger。
 /// in = open/2: 张开着往下走时; in = 积木半宽: 合拢时手指一边往里一边往下摆, 一直摆到碰到积木, 中间都会扫到
 /// open: 这一次张开多宽 (两指内侧, 见 Gripper::open_pulses); extra: 在 clearance 之外再多躲开多少;
 /// flare: 外侧再多算多少 (手指上半截往外撇出来的, 见 Gripper::flare: 按旁边的东西比指尖高多少算)
-std::vector<std::vector<P>> fingers(const Gripper& g, double open, double x, double y, double in, double phi_rad,
-                                    double extra = 0, double flare = 0) {
+FingerBoxes finger_boxes(const Gripper& g, double open, double x, double y, double in, double c, double s,
+                         double extra = 0, double flare = 0) {
   in = std::min(in, open / 2) - g.clearance * 0.5 - extra;
   const double out = open / 2 + g.finger + g.clearance + extra + flare;
   const double side = g.finger_width / 2 + g.clearance + extra;
-  const double c = std::cos(phi_rad), s = std::sin(phi_rad);
-  auto box = [&](double u0, double u1) -> std::vector<P> {
+  auto box = [&](double u0, double u1) -> std::array<P, 4> {
     auto pt = [&](double u, double v) -> P { return {x + u * c - v * s, y + u * s + v * c}; };
     return {pt(u0, -side), pt(u1, -side), pt(u1, side), pt(u0, side)};
   };
@@ -139,14 +164,16 @@ std::vector<P> hull(std::vector<P> pts) {
 }
 
 /// 凸多边形 poly 沿 (dx, dy) 平移一路扫过的地方 (平移前后合起来的凸包)
-std::vector<P> swept(const std::vector<P>& poly, double dx, double dy) {
-  std::vector<P> all = poly;
+template <class Poly>
+std::vector<P> swept(const Poly& poly, double dx, double dy) {
+  std::vector<P> all(poly.begin(), poly.end());
   for (const auto& p : poly) all.push_back({p.x + dx, p.y + dy});
   return hull(std::move(all));
 }
 
 /// 点在凸多边形 (逆时针) 里面 (边上也算)
-bool inside(const std::vector<P>& poly, P p) {
+template <class Poly>
+bool inside(const Poly& poly, P p) {
   if (poly.size() < 3) return false;
   for (std::size_t i = 0; i < poly.size(); ++i) {
     const P a = poly[i], b = poly[(i + 1) % poly.size()];
@@ -156,8 +183,7 @@ bool inside(const std::vector<P>& poly, P p) {
 }
 
 /// 沿 phi_rad 方向, 多边形相对 (cx, cy) 从哪到哪
-std::pair<double, double> span_along(const std::vector<P>& poly, double phi_rad, double cx, double cy) {
-  const double c = std::cos(phi_rad), s = std::sin(phi_rad);
+std::pair<double, double> span_along(const std::vector<P>& poly, double c, double s, double cx, double cy) {
   double lo = std::numeric_limits<double>::max(), hi = -lo;
   for (const auto& p : poly) {
     const double d = (p.x - cx) * c + (p.y - cy) * s;
@@ -167,38 +193,34 @@ std::pair<double, double> span_along(const std::vector<P>& poly, double phi_rad,
   return {lo, hi};
 }
 
-/// 凸多边形在两根手指之间 (中点 (cx, cy), 沿 phi_rad 合拢, 手指半宽 half) 的那部分, 沿合拢方向相对中点从哪到哪。
-/// 一点都不在里面时返回的 first > second
-std::pair<double, double> pinched_span(std::vector<P> poly, double phi_rad, double cx, double cy, double half) {
-  const double c = std::cos(phi_rad), s = std::sin(phi_rad);
-  for (const double side : {1.0, -1.0}) {  // 依次裁掉手指两侧以外的部分
-    auto beyond = [&](P p) { return side * (-(p.x - cx) * s + (p.y - cy) * c) - half; };
-    std::vector<P> out;
-    for (std::size_t i = 0; i < poly.size(); ++i) {
-      const P a = poly[i], b = poly[(i + 1) % poly.size()];
-      const double da = beyond(a), db = beyond(b);
-      if (da <= 0) out.push_back(a);
-      if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
-        const double k = da / (da - db);
-        out.push_back({a.x + k * (b.x - a.x), a.y + k * (b.y - a.y)});
-      }
+/// 依次裁掉手指两侧以外的部分，只求纵向投影。第一遍的输出逐边交给第二遍，
+/// 只需暂存首点（用于闭环）和前一点，对凸轮廓顶点数没有上限。
+std::pair<double, double> pinched_span(const std::vector<P>& poly, double c, double sn, P center, double half) {
+  auto lateral = [&](P p) { return -(p.x - center.x) * sn + (p.y - center.y) * c; };
+  auto clip_edge = [&](P a, P b, double side, auto&& emit) {
+    const double da = side * lateral(a) - half, db = side * lateral(b) - half;
+    if (da <= 0) emit(a);
+    if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
+      const double k = da / (da - db);
+      emit(P{a.x + k * (b.x - a.x), a.y + k * (b.y - a.y)});
     }
-    poly = std::move(out);
-  }
-  if (poly.empty()) return {1.0, 0.0};
-  return span_along(poly, phi_rad, cx, cy);
-}
-
-/// 沿夹爪合拢方向 phi_rad 有多宽
-double extent(const std::vector<P>& poly, double phi_rad) {
-  const double c = std::cos(phi_rad), s = std::sin(phi_rad);
-  double lo = std::numeric_limits<double>::max(), hi = -lo;
-  for (const auto& p : poly) {
-    const double d = p.x * c + p.y * s;
-    lo = std::min(lo, d);
-    hi = std::max(hi, d);
-  }
-  return hi - lo;
+  };
+  double lo = std::numeric_limits<double>::infinity(), hi = -lo;
+  auto project = [&](P p) {
+    const double u = (p.x - center.x) * c + (p.y - center.y) * sn;
+    lo = std::min(lo, u), hi = std::max(hi, u);
+  };
+  std::array<P, 2> ends{};
+  bool have_vertex = false;
+  auto append = [&](P p) {
+    if (have_vertex) clip_edge(ends[1], p, -1, project);
+    else ends[0] = p;
+    ends[1] = p;
+    have_vertex = true;
+  };
+  for (std::size_t j = 0; j < poly.size(); ++j) clip_edge(poly[j], poly[(j + 1) % poly.size()], 1, append);
+  if (have_vertex) clip_edge(ends[1], ends[0], -1, project);
+  return {lo, hi};
 }
 
 /// 多边形的最小外接矩形
@@ -294,9 +316,9 @@ struct Grasp {
   double width = 0;          ///< 沿手指合拢方向夹住的宽度 (长方形: 那一对面的距离; 其它: 投影宽度)
 };
 
-Grasp grasp(const std::vector<P>& poly, const Mbr& m, double phi_rad) {
+Grasp grasp(double ext, const Mbr& m, double phi_rad) {
   Grasp out;
-  out.width = extent(poly, phi_rad);
+  out.width = ext;
   if (!m.valid || !m.rectangular) return out;
   out.rectangular = true;
   out.square = m.square;
@@ -313,12 +335,12 @@ Grasp grasp(const std::vector<P>& poly, const Mbr& m, double phi_rad) {
 }
 
 /// 顶上的棱和手指合拢方向 phi_rad 差多少度 (0 ~ 90, 0 = 顺着棱夹两头的端面)。没有棱返回 -1
-double ridge_skew(const Target& t, double phi_rad) {
+double ridge_skew(const Target& t, double c, double s) {
   if (t.ridge.size() < 2) return -1;
   const double dx = t.ridge[1].x - t.ridge[0].x, dy = t.ridge[1].y - t.ridge[0].y;
   const double len = std::hypot(dx, dy);
   if (len < 1e-6) return -1;
-  const double along = std::fabs(dx * std::cos(phi_rad) + dy * std::sin(phi_rad)) / len;
+  const double along = std::fabs(dx * c + dy * s) / len;
   return std::acos(std::min(1.0, along)) * 180 / kPi;
 }
 
@@ -339,42 +361,51 @@ std::string text(const char* format, A... a) {
 
 double distance_xy(const control::Position& a, const control::Position& b) { return std::hypot(a.x - b.x, a.y - b.y); }
 
-/// 夹的时候 (合拢以后) 指尖离这块积木底下的托盘底面多高 (mm)。托盘底面不平, 知道积木多高时按它自己的底面算
+/// 夹的时候 (合拢以后) 指尖离这块积木底下的托盘底面多高 (mm)。底层用积木自身高度补偿托盘不平，上层用托盘底面作参考
 double tip_above_floor(const SorterConfig& cfg, const Target& t, double grip_z) {
   const double down = cfg.down();
-  if (t.height > 0) return t.height - (grip_z - t.top.z) * down;
+  const double base = (cfg.table_z - t.top.z) * down - t.height;
+  if (t.height > 0 && base <= 3.0) return t.height - (grip_z - t.top.z) * down;
   return (cfg.table_z - grip_z) * down;
 }
 
-/// 手指 (张开往下走、再摆着合拢) 扫过的地方伸到托盘墙外面, 而且指尖比墙低: 返回原因, 不碰返回空。
-/// 手指压在墙顶上、或者卡在墙和积木中间, 抬不起来 (真机上这样把夹爪拽掉过)
-/// (x, y): 夹爪中点 (一般就是积木顶面中心, 偏开中心夹时不是)
-std::string touches_wall(const SorterConfig& cfg, double open, double x, double y, double tip, double phi_rad) {
+/// 指尖够得到墙时，从墙的内边界减去两根手指的相对极值，得到夹爪中点的允许范围。
+Aabb wall_limits(const SorterConfig& cfg, double open, double tip, double c, double sn) {
+  constexpr double inf = std::numeric_limits<double>::infinity();
   const Gripper& g = cfg.gripper;
-  tip -= g.tip_drop(open);  // 张开 (或者合拢在积木上) 时指尖比合拢时低
-  if (cfg.tray.empty() || open <= 0 || tip > cfg.wall_height + kTipMargin) return {};
-  const Area& w = cfg.tray;
-  double over = 0;  // 伸出墙外最多的那一点
-  for (const auto& f : fingers(g, open, x, y, open / 2, phi_rad, 0, g.flare(open, cfg.wall_height - tip))) {
-    for (const auto& p : f) over = std::max({over, w.x0 - p.x, p.x - w.x1, w.y0 - p.y, p.y - w.y1});
-  }
-  if (over <= 1e-6) return {};  // 手指正好顶到墙边: 浮点误差不算伸出去
-  return text("贴着托盘的墙: 张开的手指伸到墙外 %.0f mm (算上留的 %.0f mm), 夹的时候指尖离底面 %.0f mm, "
-              "比墙 (%.0f mm) 低, 会压到墙上",
-              over, g.clearance, tip, cfg.wall_height);
+  if (cfg.tray.empty() || open <= 0 || tip > cfg.wall_height + kTipMargin) return {-inf, -inf, inf, inf};
+  const auto boxes = finger_boxes(g, open, 0, 0, open / 2, c, sn, 0, g.flare(open, cfg.wall_height - tip));
+  const auto a = bounds(boxes[0]), b = bounds(boxes[1]);
+  constexpr double tol = 1e-6;  // 正好顶到墙边时允许的原有浮点误差
+  return {cfg.tray.x0 - std::min(a.x0, b.x0) - tol, cfg.tray.y0 - std::min(a.y0, b.y0) - tol,
+          cfg.tray.x1 - std::max(a.x1, b.x1) + tol, cfg.tray.y1 - std::max(a.y1, b.y1) + tol};
 }
 
-/// 手指扫过的地方 (张开时到合拢碰到积木) 有眼睛看到的、比指尖还高的障碍 (墙、凸起): 返回原因。
-/// (x, y): 夹爪中点; half: 合拢时手指离夹爪中点多近就碰到积木
-std::string hits_obstacle(const SorterConfig& cfg, double open, double x, double y, double half, double tip,
-                          const std::vector<const Obstacle*>& obstacles, double phi_rad) {
+bool touches_wall(const Aabb& w, double x, double y) {
+  return x < w.x0 || y < w.y0 || x > w.x1 || y > w.y1;
+}
+
+std::string wall_reason(const SorterConfig& cfg, double open, double x, double y, double open_tip, double c, double sn) {
+  const auto& w = cfg.tray;
+  const double flare = cfg.gripper.flare(open, cfg.wall_height - open_tip);
+  double over = 0;
+  for (const auto& f : finger_boxes(cfg.gripper, open, x, y, open / 2, c, sn, 0, flare)) {
+    for (const P p : f) over = std::max({over, w.x0 - p.x, p.x - w.x1, w.y0 - p.y, p.y - w.y1});
+  }
+  return text("贴着托盘的墙: 张开的手指伸到墙外 %.0f mm (算上留的 %.0f mm), 夹的时候指尖离底面 %.0f mm, "
+              "比墙 (%.0f mm) 低, 会压到墙上",
+              over, cfg.gripper.clearance, open_tip, cfg.wall_height);
+}
+
+/// 手指扫过的地方有比指尖还高的障碍（墙、凸起）时返回 true。仅在需要原因时统计最高点。
+/// (x, y): 夹爪中点; half: 合拢时手指离夹爪中点多近就碰到积木; tip: 张开时指尖离托盘底面多高
+bool hits_obstacle(const SorterConfig& cfg, double open, double x, double y, double half, double tip,
+                   const std::vector<const Obstacle*>& obstacles, double c, double s, std::string* why) {
   const Gripper& g = cfg.gripper;
-  if (obstacles.empty() || open <= 0) return {};
-  tip -= g.tip_drop(open);  // 张开时指尖比合拢时低
+  if (obstacles.empty() || open <= 0) return false;
   const double in = std::min(half, open / 2) - g.clearance * 0.5;
   const double out = open / 2 + g.finger + g.clearance;
   const double side = g.finger_width / 2 + g.clearance;
-  const double c = std::cos(phi_rad), s = std::sin(phi_rad);
   int n_pos = 0, n_neg = 0;
   double hi_pos = 0, hi_neg = 0;
   for (const Obstacle* op : obstacles) {
@@ -386,20 +417,17 @@ std::string hits_obstacle(const SorterConfig& cfg, double open, double x, double
     const double du = dx * c + dy * s;
     const double reach = out + g.flare(open, o.height - tip);  // 比指尖高的地方手指外沿撇得更远
     if (du >= in && du <= reach) {
-      ++n_pos;
+      if (++n_pos >= kObstaclePoints && !why) return true;
       hi_pos = std::max(hi_pos, o.height);
     } else if (du <= -in && du >= -reach) {
-      ++n_neg;
+      if (++n_neg >= kObstaclePoints && !why) return true;
       hi_neg = std::max(hi_neg, o.height);
     }
   }
-  if (n_pos >= kObstaclePoints) {
-    return text("手指会碰到托盘的墙或凸起 (高 %.0f mm, 夹的时候指尖离底面 %.0f mm)", hi_pos, tip);
-  }
-  if (n_neg >= kObstaclePoints) {
-    return text("手指会碰到托盘的墙或凸起 (高 %.0f mm, 夹的时候指尖离底面 %.0f mm)", hi_neg, tip);
-  }
-  return {};
+  if (n_pos < kObstaclePoints && n_neg < kObstaclePoints) return false;
+  if (why) *why = text("手指会碰到托盘的墙或凸起 (高 %.0f mm, 夹的时候指尖离底面 %.0f mm)",
+                       n_pos >= kObstaclePoints ? hi_pos : hi_neg, tip);
+  return true;
 }
 
 /// 积木平移 (dx, dy) 以后的样子 (拖过去以后)
@@ -535,6 +563,8 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
   const double block_limit = g.max_block_width > 0 ? g.max_block_width : g.open > 0 ? g.open - 2 * g.clearance : 0;
 
   std::vector<std::vector<P>> shapes;
+  std::vector<Aabb> shape_bounds;
+  shape_bounds.reserve(seen.size());
   std::vector<Mbr> mbrs;
   shapes.reserve(seen.size());
   mbrs.reserve(seen.size());
@@ -548,6 +578,7 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
     // 否则两边各加宽 10 mm 再多躲 3 mm, 是仿真里夹不到的第一大原因
     bool lying = false;
     shapes.push_back(t.visible && t.shape != "长方体" ? body(outline(t), t.height, lying) : outline(t));
+    shape_bounds.push_back(bounds(shapes.back()));
     mbrs.push_back(min_bounding_rect(shapes.back()));
     const Mbr& m = mbrs.back();
     const bool merged = block_limit > 0 && m.valid && std::min(m.w, m.h) > block_limit;
@@ -623,6 +654,13 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
     struct AngleCand {
       double phi_rad = 0;
       double roll = -1;
+      double c = 0, sn = 0, ext = 0, r_skew = -1;
+      double skew = 0;
+      bool regrasp = false;
+      std::vector<std::pair<double, double>> spans{};
+      Grasp grasp{};
+      std::pair<double, double> shift{};
+      std::string why{};
     };
     std::vector<AngleCand> angles;
     if (!g.use_roll) {
@@ -665,6 +703,28 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
       add_roll(0.0);
     }
 
+    for (auto& ac : angles) {
+      ac.c = std::cos(ac.phi_rad), ac.sn = std::sin(ac.phi_rad);
+      const auto [lo, hi] = span_along(shapes[i], ac.c, ac.sn, 0, 0);
+      ac.ext = hi - lo;
+      ac.grasp = grasp(ac.ext, mbr, ac.phi_rad);
+      ac.r_skew = ridge_skew(t, ac.c, ac.sn);
+      ac.shift = g.roll_shift(ac.roll);
+      ac.skew = ac.r_skew >= 0 ? ac.r_skew : ac.grasp.skew;
+      ac.regrasp = g.regrasp_skew > 0 && ac.skew > g.regrasp_skew;
+      if (g.open > 0 && ac.ext > g.open - 2 * g.clearance) {
+        ac.why = text("比夹爪张开还宽 (%.0f mm, 夹爪张开 %.0f mm)", ac.ext, g.open);
+      } else if (g.max_ridge_skew > 0 && ac.r_skew > g.max_ridge_skew) {
+        ac.why = text("顶上是一条棱 (三角块侧躺), 斜面对着手指 (棱和手指合拢方向差 %.0f 度, 最多 %.0f 度): "
+                      "夹爪转不了, 夹斜面会往下滑出来", ac.r_skew, g.max_ridge_skew);
+      } else if (g.max_skew > 0 && ac.r_skew < 0 && ac.grasp.rectangular && !ac.grasp.square && ac.grasp.skew > g.max_skew) {
+        ac.why = text("斜着放 (面和手指差 %.0f 度, 最多 %.0f 度): 夹爪转不了, 一夹就滑开", ac.grasp.skew, g.max_skew);
+      } else if (g.max_width > 0 && ac.grasp.width > g.max_width) {
+        ac.why = text("沿夹爪方向 %.0f mm, 太宽 (最多 %.0f mm): 手指碰到它时指尖还太高, 会压到积木顶上",
+                      ac.grasp.width, g.max_width);
+      }
+    }
+
     // 夹爪中点偏开积木中心 (u 沿合拢方向, v 沿手指宽度方向), 都按胶垫和误差算, 不是配置 (见 Gripper::max_push):
     //   抓起来: 积木重心 (顶面中心) 要落在胶垫压着的那一段里, 位置误差 (clearance) 算进去: |v| <= 胶垫半宽 - clearance。
     //     这样抬起来时重力不会让积木在两根手指中间转, 用不着摩擦力矩 (胶垫多滑、舵机多大劲都不用知道)
@@ -690,8 +750,9 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
     // (正中间优先, 推积木 (u) 比沿手指宽度偏 (v) 代价大)。按代价从小到大试
     struct Offset {
       double u = 0, v = 0, cost = 0;
-      double open = 0, pulse = 0;  ///< 张开多宽、舵机脉宽 (0 = 默认全开)
-      bool drag = false;           ///< 偏得太多抬不稳: 拖 (v 由角度和积木的宽决定, 见 drag_offsets)
+      std::size_t opening = 0;  ///< opens 中的档位 (0 = 默认全开)
+      std::size_t v_index = 0;
+      bool drag = false;        ///< 偏得太多抬不稳: 拖 (v 由角度和积木的宽决定, 见 drag_offsets)
     };
     const bool far_push = g.max_push > kSmallPush;               // 偏开中心夹
     std::vector<std::pair<double, double>> opens{{g.open, 0.0}};  // (宽, 脉宽)
@@ -699,10 +760,10 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
       if (gap < g.open - 1) opens.push_back({gap, pulse});
     }
     std::vector<Offset> offsets;
+    std::vector<double> vs{0.0};  // 每 1 mm 一档, 一直到 lift_offset
+    for (double v = 1; v < lift_offset; v += 1) vs.push_back(v), vs.push_back(-v);
+    if (lift_offset > 0) vs.push_back(lift_offset), vs.push_back(-lift_offset);
     {
-      std::vector<double> vs{0.0};  // 每 1 mm 一档, 一直到 lift_offset
-      for (double v = 1; v < lift_offset; v += 1) vs.push_back(v), vs.push_back(-v);
-      if (lift_offset > 0) vs.push_back(lift_offset), vs.push_back(-lift_offset);
       std::vector<double> us{0.0};  // 沿合拢方向偏多少 (mm): 半个、一个 max_push (最多按 kSmallPush 算)
       const double small = std::min(g.max_push, kSmallPush);
       if (small > 0) {
@@ -714,29 +775,47 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
         }
         us.push_back(g.max_push), us.push_back(-g.max_push);
       }
-      for (const auto& [gap, pulse] : opens) {
+      offsets.reserve(opens.size() * us.size() * vs.size());
+      for (std::size_t op = 0; op < opens.size(); ++op) {
+        const double penalty = (g.open - opens[op].first) / 4;
         for (const double du : us) {
-          for (const double dv : vs) offsets.push_back({du, dv, std::hypot(1.5 * du, dv) + (g.open - gap) / 4, gap, pulse});
+          for (std::size_t vi = 0; vi < vs.size(); ++vi) {
+            offsets.push_back({du, vs[vi], std::hypot(1.5 * du, vs[vi]) + penalty, op, vi});
+          }
         }
       }
     }
     std::stable_sort(offsets.begin(), offsets.end(), [](const Offset& a, const Offset& b) { return a.cost < b.cost; });
-    // 拖: v 从 lift_offset 往外每 1 mm 一档, 胶垫和积木的面 (沿手指宽度方向) 名义上还重叠 min_overlap 为止
-    auto drag_offsets = [&](double phi_rad) {
+    // u 只平移投影区间，两条裁剪边界仅随 v 变化。
+    auto add_span = [&](AngleCand& ac, double v) {
+      const P center{t.top.x - v * ac.sn, t.top.y + v * ac.c};
+      ac.spans.push_back(pinched_span(shapes[i], ac.c, ac.sn, center, g.finger_width / 2));
+    };
+    for (auto& ac : angles) {
+      if (ac.why.empty() && (reach_on || far_push) && shapes[i].size() >= 3) {
+        for (double v : vs) add_span(ac, v);
+      }
+    }
+    // 拖: v 从 lift_offset 往外每 1 mm 一档，胶垫和面还重叠 min_overlap 为止。
+    auto drag_offsets = [&](AngleCand& ac) {
       std::vector<Offset> out;
-      const auto [lo, hi] = span_along(shapes[i], phi_rad + kPi / 2, t.top.x, t.top.y);
+      const double side = ac.phi_rad + kPi / 2;
+      const auto [lo, hi] = span_along(shapes[i], std::cos(side), std::sin(side), t.top.x, t.top.y);
       for (const double sign : {1.0, -1.0}) {
         for (double a = std::floor(lift_offset) + 1;; a += 1) {
           const double v = sign * a;
           const double overlap = std::min(v + g.finger_width / 2, hi) - std::max(v - g.finger_width / 2, lo);
           if (overlap < min_overlap) break;
-          for (const auto& [gap, pulse] : opens) {
-            out.push_back({0, v, a + (g.open - gap) / 4, gap, pulse, true});
+          const std::size_t vi = ac.spans.size();
+          if (!ac.spans.empty()) add_span(ac, v);
+          for (std::size_t op = 0; op < opens.size(); ++op) {
+            const double penalty = (g.open - opens[op].first) / 4;
+            out.push_back({0, v, a + penalty, op, vi, true});
             if (!far_push) continue;
             // 拖的时候沿合拢方向也偏: 塞在角里的窄块, 两个方向上中心都够不着
             for (double du = 2; du <= g.max_push + 1e-9; du += 2) {
-              out.push_back({du, v, a + 1.5 * du + (g.open - gap) / 4, gap, pulse, true});
-              out.push_back({-du, v, a + 1.5 * du + (g.open - gap) / 4, gap, pulse, true});
+              out.push_back({du, v, a + 1.5 * du + penalty, op, vi, true});
+              out.push_back({-du, v, a + 1.5 * du + penalty, op, vi, true});
             }
           }
         }
@@ -754,7 +833,7 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
       bool neighbor_blocked = false;
       std::string why;
       int level = 0;  ///< 夹多高 (0 = 平常那么深)
-      std::size_t angle = 0;
+      std::size_t angle = 0, opening = 0;
       std::tuple<long, long, long, long, long> carry_key{};  ///< 搬出去那张可达图
     };
     // 可达图按 (角度, 张开) / (角度, 夹的高度, 手里积木相对夹爪的位置) 存起来
@@ -764,7 +843,25 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
     for (std::size_t j = 0; j < seen.size(); ++j) {
       if (j != i) rest.push_back(solids[j]);
     }
-    std::map<std::pair<std::size_t, long>, std::unique_ptr<reach::Map>> in_maps;
+    struct Neighbor {
+      std::size_t index;
+      bool above_tips;
+      double extra, flare;
+    };
+    struct GripLevel {
+      double grip_z = 0, tip = 0, open_tip = 0;
+      Aabb wall{};
+      std::vector<Neighbor> neighbors;
+      bool regions_ready = false;
+      std::vector<reach::Region> opened_regs, closing_regs;
+    };
+    struct OpeningGeometry {
+      std::vector<reach::Part> opened_parts, closing_parts;
+      double u_limit = 0;
+      std::vector<GripLevel> levels;
+      std::optional<reach::Map> in_map;
+    };
+    std::vector<OpeningGeometry> geometries(angles.size() * opens.size());
     std::map<std::tuple<long, long, long, long, long>, std::unique_ptr<reach::Map>> out_maps;
     // 夹多深: 平常的, 夹高一点, 最浅 (见 Target::grip_depth_min)
     const double deep = t.grip_depth > 0 ? t.grip_depth : cfg.grip_depth;
@@ -774,10 +871,40 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
       depths.push_back(t.grip_depth_min);
     }
 
+    for (std::size_t k = 0; k < angles.size(); ++k) {
+      const auto& ac = angles[k];
+      if (!ac.why.empty() && k != 0) continue;
+      for (std::size_t m = 0; m < opens.size(); ++m) {
+        const auto [open, pulse] = opens[m];
+        auto& geom = geometries[k * opens.size() + m];
+        geom.u_limit = (open - 2 * (pulse > 0 ? g.open_margin : g.clearance) - ac.ext) * 0.5;
+        if (open <= 0 && pulse <= 0) geom.u_limit = std::numeric_limits<double>::infinity();
+        geom.levels.resize(depths.size());
+        const double drop_z = g.tip_drop(open);
+        for (std::size_t lv = 0; lv < depths.size(); ++lv) {
+          auto& h = geom.levels[lv];
+          h.grip_z = t.top.z + down * depths[lv];
+          if ((g.deep_width > 0 && ac.grasp.width > g.deep_width) || (h.grip_z - bottom) * down > 0) h.grip_z = bottom;
+          h.tip = tip_above_floor(cfg, t, h.grip_z);
+          h.open_tip = h.tip - drop_z;
+          h.wall = wall_limits(cfg, open, h.open_tip, ac.c, ac.sn);
+          const double open_height = above_table(h.grip_z - down * (g.profile.empty() ? g.open_rise : -drop_z));
+          const double low_tip = std::min(above_table(h.grip_z), open_height);
+          for (std::size_t j = 0; open > 0 && j < seen.size(); ++j) {
+            if (j == i || top_of[j] <= low_tip) continue;
+            const bool high = top_of[j] > open_height - 1;
+            h.neighbors.push_back({j, high, high ? margin[j] : 0.0, high ? g.flare(open, top_of[j] - open_height) : 0.0});
+          }
+        }
+      }
+    }
+
+    const std::string unnamed = "积木";
+    auto name = [&](std::size_t j) -> const std::string& { return seen[j].label.empty() ? unnamed : seen[j].label; };
     // 拖的路上: 积木自己扫过的地方、两根 (合拢在积木上的) 手指扫过的地方, 不能碰到别的积木、墙、凸起。
     // (sx, sy): 合拢时积木已经跟着挪了这么多 (见 Step::slide_x)
     auto drag_blocked = [&](double px, double py, double dx, double dy, double sx, double sy, double ext, double tip,
-                            double tip_z, double phi_rad) -> std::string {
+                            double tip_z, double c, double sn, std::string* why) -> bool {
       std::vector<P> me = shapes[i];
       for (auto& q : me) q.x += sx, q.y += sy;
       const std::vector<P> path = swept(me, dx, dy);
@@ -785,36 +912,48 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
       // 按旁边的东西比指尖高多少加宽。加宽的手指和扫过的地方按 0.5 mm 一档存起来 (障碍点上万个)
       const double drop = g.tip_drop(ext);
       const double held_tip = tip - drop, held_z = tip_z + down * drop;
-      std::map<int, std::pair<std::vector<std::vector<P>>, std::vector<std::vector<P>>>> cache;
-      auto finger_paths = [&](double flare) -> const std::pair<std::vector<std::vector<P>>, std::vector<std::vector<P>>>& {
+      using FingerPaths = std::pair<FingerBoxes, std::array<std::vector<P>, 2>>;
+      std::map<int, FingerPaths> cache;
+      auto finger_paths = [&](double flare) -> const FingerPaths& {
         const int key = static_cast<int>(std::ceil(flare * 2));
         auto it = cache.find(key);
         if (it == cache.end()) {
-          auto held = fingers(g, ext, px, py, ext / 2, phi_rad, 0, key / 2.0);
-          std::vector<std::vector<P>> swept_held;
-          for (const auto& f : held) swept_held.push_back(swept(f, dx, dy));
+          auto held = finger_boxes(g, ext, px, py, ext / 2, c, sn, 0, key / 2.0);
+          std::array<std::vector<P>, 2> swept_held{swept(held[0], dx, dy), swept(held[1], dx, dy)};
           it = cache.emplace(key, std::pair{std::move(held), std::move(swept_held)}).first;
         }
         return it->second;
       };
       for (std::size_t j = 0; j < seen.size(); ++j) {
         if (j == i) continue;
-        const std::string name = seen[j].label.empty() ? std::string("积木") : seen[j].label;
         // 离它的轮廓不到 margin 就算碰到 (底下比轮廓宽, 见上面)
-        if (overlaps(path, shapes[j]) || gap(path, shapes[j]) < margin[j]) return "拖过去的路上有 " + name;
+        if (overlaps(path, shapes[j]) || gap(path, shapes[j]) < margin[j]) {
+          if (why) *why = "拖过去的路上有 " + name(j);
+          return true;
+        }
         const double over = above_table(seen[j].top.z) - above_table(held_z);
         if (over <= -1) continue;  // 比合拢的指尖还矮: 手指从它上面过去
         for (const auto& f : finger_paths(g.flare(ext, over)).second) {
-          if (overlaps(f, shapes[j]) || gap(f, shapes[j]) < margin[j]) return "拖的时候手指会碰到 " + name;
+          if (overlaps(f, shapes[j]) || gap(f, shapes[j]) < margin[j]) {
+            if (why) *why = "拖的时候手指会碰到 " + name(j);
+            return true;
+          }
         }
       }
       // 拖到的地方: 积木整个在托盘里, 手指 (比墙低时) 也不伸到墙外
       if (!cfg.tray.empty()) {
         for (const auto& q : me) {
-          if (!cfg.tray.contains(q.x + dx, q.y + dy)) return std::string("拖过去会碰到托盘的墙");
+          if (!cfg.tray.contains(q.x + dx, q.y + dy)) {
+            if (why) *why = "拖过去会碰到托盘的墙";
+            return true;
+          }
         }
       }
-      if (const std::string wall = touches_wall(cfg, ext, px + dx, py + dy, tip, phi_rad); !wall.empty()) return wall;
+      const Aabb wall = wall_limits(cfg, ext, held_tip, c, sn);
+      if (touches_wall(wall, px + dx, py + dy)) {
+        if (why) *why = wall_reason(cfg, ext, px + dx, py + dy, held_tip, c, sn);
+        return true;
+      }
       // 托盘上的凸起: 刚才没站着东西的地方, 积木底下 (高过 kTipMargin 就绊住) 或者手指扫过 (比指尖高)
       int hits = 0;
       for (const Obstacle* op : near) {
@@ -832,44 +971,65 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
           }
         }
       }
-      if (hits >= kObstaclePoints) return std::string("拖过去的路上有托盘的凸起");
-      return {};
+      if (hits >= kObstaclePoints && why) *why = "拖过去的路上有托盘的凸起";
+      return hits >= kObstaclePoints;
     };
 
-    auto eval_angle = [&](std::size_t angle, const Offset& off, int lv) -> Eval {
+    bool any_neighbor = false;
+    const bool debug = log::level() == log::Level::Debug;
+    auto eval_angle = [&](std::size_t angle, const Offset& off, int lv, bool want_why) -> Eval {
       const AngleCand& ac = angles[angle];
+      auto& geom = geometries[angle * opens.size() + off.opening];
+      auto& h = geom.levels[static_cast<std::size_t>(lv)];
       Eval ev;
-      ev.level = lv;
-      ev.angle = angle;
-      ev.step.target = t;
-      ev.step.roll = ac.roll;
-      ev.step.grip_z = t.top.z + down * depths[static_cast<std::size_t>(lv)];
-      const double c = std::cos(ac.phi_rad), sn = std::sin(ac.phi_rad);
-      ev.step.aim_x = off.u * c - off.v * sn;
-      ev.step.aim_y = off.u * sn + off.v * c;
-      ev.step.open_pulse = off.pulse;
-      ev.step.open_gap = off.pulse > 0 ? off.open : 0;
-      ev.offset = off.cost;
-      const double open = off.open;
-      const double px = t.top.x + ev.step.aim_x, py = t.top.y + ev.step.aim_y;  // 夹爪中点
-      const Grasp k = grasp(shapes[i], mbrs[i], ac.phi_rad);
-      const double ext = extent(shapes[i], ac.phi_rad);
+      auto* why = want_why ? &ev.why : nullptr;
+      const double c = ac.c, sn = ac.sn;
+      const double aim_x = off.u * c - off.v * sn, aim_y = off.u * sn + off.v * c;
+      const auto [open, pulse] = opens[off.opening];
+      const double px = t.top.x + aim_x, py = t.top.y + aim_y;  // 夹爪中点
+      const double ext = ac.ext;
       // 合拢时手指离夹爪中点多近碰到积木 (偏开时近的那一边; 两边都按它算, 偏保守)
       const double half = std::max(0.0, ext / 2 - std::fabs(off.u));
-      if (g.deep_width > 0 && k.width > g.deep_width) ev.step.grip_z = bottom;  // 宽的夹深一点
-      if ((ev.step.grip_z - bottom) * down > 0) ev.step.grip_z = bottom;       // 积木比 grip_depth 还矮
-      const double tip = tip_above_floor(cfg, t, ev.step.grip_z);
-      const double r_skew = ridge_skew(t, ac.phi_rad);
-      const auto [shift_x, shift_y] = g.roll_shift(ac.roll);
+      const double tip = h.tip;
+      const double r_skew = ac.r_skew;
+      const auto [shift_x, shift_y] = ac.shift;
       const double cmd_x = px - shift_x, cmd_y = py - shift_y;
+      if (cfg.travel.x > 0 && cfg.travel.y > 0 &&
+          (cmd_x < -kTravelTol || cmd_x > cfg.travel.x + kTravelTol || cmd_y < -kTravelTol ||
+           cmd_y > cfg.travel.y + kTravelTol)) {
+        if (why) *why = text("转到 R=%.0f° 后偏心补偿坐标 (%.1f, %.1f) 超出龙门行程", ac.roll, cmd_x, cmd_y);
+        return ev;
+      } else if (pulse > 0 && ext + 2 * std::fabs(off.u) > open - 2 * g.open_margin) {
+        if (why) *why = text("少张开到 %.0f mm 时离积木不够 %.0f mm", open, g.open_margin);
+        return ev;
+      } else if (ac.why.empty() && open > 0 && ext + 2 * std::fabs(off.u) > open - 2 * g.clearance) {
+        if (why) *why = text("比夹爪张开还宽 (%.0f mm, 夹爪张开 %.0f mm)", ext + 2 * std::fabs(off.u), open);
+        return ev;
+      } else if (want_why && touches_wall(h.wall, px, py)) {
+        *why = wall_reason(cfg, open, px, py, h.open_tip, c, sn);
+        return ev;
+      } else if (hits_obstacle(cfg, open, px, py, half, h.open_tip, near, c, sn, why)) {
+        return ev;
+      } else if (!ac.why.empty()) {
+        if (why) *why = ac.why;
+        return ev;
+      } else if (reach_on && base_of[i] > 3 && (std::fabs(off.u) > kSmallPush || off.drag)) {
+        if (why) *why = "叠在别的块上: 只正着夹, 不推也不拖 (怕把下面那块带倒)";
+        return ev;
+      }
+
       // 合拢时先碰到的手指把积木沿合拢方向推到两指中间, 挪 push。偏得少时就当两边对称, push = u; 特意偏得多
       // (偏开中心夹) 时按两指之间实际夹着的部分算, 三角块这类两边不对称的会差几毫米
       const bool far = std::fabs(off.u) > kSmallPush;
       double push = off.u, reach = 0;  // reach: 夹着的那部分离夹爪中点最远多少 (只在 far 时算)
       // 开了三维避让时偏得少也按实际夹着的部分算: 三角、五角块两边不对称, 合拢会再挪几毫米
       if ((far || reach_on) && shapes[i].size() >= 3) {
-        const auto [lo, hi] = pinched_span(shapes[i], ac.phi_rad, px, py, g.finger_width / 2);
-        if (lo <= hi) push = -(lo + hi) / 2, reach = std::max(hi, -lo);
+        const auto [lo0, hi0] = ac.spans[off.v_index];
+        if (lo0 <= hi0) {
+          const double lo = lo0 - off.u, hi = hi0 - off.u;
+          push = -(lo + hi) / 2;
+          reach = std::max(hi, -lo);
+        }
       }
       // 拖: 合拢挪完以后, 再沿手指宽度方向拖到夹爪现在的位置、往前 clearance
       const double slide_x = push * c, slide_y = push * sn;
@@ -880,153 +1040,156 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
         drag_y = along * c;
       }
 
-      if (cfg.travel.x > 0 && cfg.travel.y > 0 &&
-          (cmd_x < -kTravelTol || cmd_x > cfg.travel.x + kTravelTol || cmd_y < -kTravelTol ||
-           cmd_y > cfg.travel.y + kTravelTol)) {
-        ev.why = text("转到 R=%.0f° 后偏心补偿坐标 (%.1f, %.1f) 超出龙门行程", ac.roll, cmd_x, cmd_y);
-      } else if (off.drag && !cfg.work_area.contains(t.top.x + slide_x + drag_x, t.top.y + slide_y + drag_y)) {
-        ev.why = text("拖过去 (%.0f, %.0f) 还是不在抓取范围 (work_area) 里", t.top.x + slide_x + drag_x,
-                      t.top.y + slide_y + drag_y);
-      } else if (off.pulse > 0 && ext + 2 * std::fabs(off.u) > open - 2 * g.open_margin) {
-        // 少张开时手指离积木至少还要留 open_margin (手眼标定、识别的误差), 不够就不这样夹
-        ev.why = text("少张开到 %.0f mm 时离积木不够 %.0f mm", open, g.open_margin);
-      } else if (const std::string wall = touches_wall(cfg, open, px, py, tip, ac.phi_rad); !wall.empty()) {
-        ev.why = wall;
-      } else if (const std::string hit = hits_obstacle(cfg, open, px, py, half, tip, near, ac.phi_rad); !hit.empty()) {
-        ev.why = hit;
-      } else if (reach_on && base_of[i] > 3 && (std::fabs(off.u) > kSmallPush || off.drag)) {
-        ev.why = "叠在别的块上: 只正着夹, 不推也不拖 (怕把下面那块带倒)";
-      } else if (open > 0 && ext + 2 * std::fabs(off.u) > open - 2 * g.clearance) {
-        ev.why = text("比夹爪张开还宽 (%.0f mm, 夹爪张开 %.0f mm)", ext + 2 * std::fabs(off.u), open);
-      } else if (far && open > 0 && reach > open / 2 - (off.pulse > 0 ? g.open_margin : g.clearance) + 1e-6) {
-        ev.why = text("张开的手指会压到它自己 (一边离夹爪中点 %.0f mm, 夹爪张开 %.0f mm)", reach, open);
-      } else if (g.max_ridge_skew > 0 && r_skew > g.max_ridge_skew) {
-        ev.why = text("顶上是一条棱 (三角块侧躺), 斜面对着手指 (棱和手指合拢方向差 %.0f 度, 最多 %.0f 度): "
-                      "夹爪转不了, 夹斜面会往下滑出来",
-                      r_skew, g.max_ridge_skew);
-      } else if (g.max_skew > 0 && r_skew < 0 && k.rectangular && !k.square && k.skew > g.max_skew) {
-        // 有棱的按上面那条 (底面是长方形, 但只有两头的端面能夹)
-        ev.why = text("斜着放 (面和手指差 %.0f 度, 最多 %.0f 度): 夹爪转不了, 一夹就滑开", k.skew, g.max_skew);
-      } else if (g.max_width > 0 && k.width > g.max_width) {
-        ev.why = text("沿夹爪方向 %.0f mm, 太宽 (最多 %.0f mm): 手指碰到它时指尖还太高, 会压到积木顶上", k.width,
-                      g.max_width);
-      } else if (off.drag && (r_skew >= 0 || k.rectangular) && (r_skew >= 0 ? r_skew : k.skew) > drag_skew) {
+      if (off.drag && !cfg.work_area.contains(t.top.x + slide_x + drag_x, t.top.y + slide_y + drag_y)) {
+        if (why) *why = text("拖过去 (%.0f, %.0f) 还是不在抓取范围 (work_area) 里", t.top.x + slide_x + drag_x,
+                             t.top.y + slide_y + drag_y);
+        return ev;
+      } else if (far && open > 0 && reach > open / 2 - (pulse > 0 ? g.open_margin : g.clearance) + 1e-6) {
+        if (why) *why = text("张开的手指会压到它自己 (一边离夹爪中点 %.0f mm, 夹爪张开 %.0f mm)", reach, open);
+        return ev;
+      } else if (off.drag && (r_skew >= 0 || ac.grasp.rectangular) && ac.skew > drag_skew) {
         // 拖的时候胶垫只压着面的一段: 要贴平了压。斜着先碰到角, 一合拢就把积木拧走 (正着夹时会被摆正, 拖不行)
-        ev.why = text("拖要胶垫贴平积木的面, 斜了 %.0f 度 (最多 %.0f 度)", r_skew >= 0 ? r_skew : k.skew, drag_skew);
-      } else if (open > 0) {
-        // 张开的手指往下走到 grip_z 时指尖在 tip_z: 旁边比指尖还高的积木在手指下面就不行 (Z 丝杠力很大, 会把夹爪压歪)。
-        // 合拢时手指摆下去碰到旁边的积木没关系 (顶多把它挤开一点): 照抓, 只是排在后面, 先抓周围干净的
-        // 张开的指尖: 量过手指外形的按实测比合拢时低多少 (Gripper::tip_drop), 没量过的按 open_rise
-        const double tip_z = ev.step.grip_z - down * (g.profile.empty() ? g.open_rise : -g.tip_drop(open));
-        for (std::size_t j = 0; j < seen.size() && ev.why.empty(); ++j) {
-          if (j == i ||
-              above_table(seen[j].top.z) <= std::min(above_table(ev.step.grip_z), above_table(tip_z))) {
-            continue;
+        if (why) *why = text("拖要胶垫贴平积木的面, 斜了 %.0f 度 (最多 %.0f 度)", ac.skew, drag_skew);
+        return ev;
+      }
+
+      const double zt = above_table(h.grip_z);
+      const reach::Pt jaw{px, py};
+      auto opened_hit = [&]() {
+        if (!h.regions_ready) {
+          if (geom.opened_parts.empty()) {
+            geom.opened_parts = gripper_parts(g, open, ac.phi_rad);
+            geom.closing_parts = closing_body(g, open, std::min(ext, open), ac.phi_rad);
           }
-          const std::string name = seen[j].label.empty() ? std::string("积木") : seen[j].label;
-          const bool above_tips = above_table(seen[j].top.z) > above_table(tip_z) - 1;
-          // 多躲开 margin (见上面): 只管张开的手指压下去的情况 (Z 往下压才危险, 11-25 卡住就是落在圆柱侧面上)。
-          // 合拢时碰到 (挤着, 照抓排后面) 顶多把它挤开一点, 不多躲
-          const double extra = above_tips ? margin[j] : 0.0;
-          // 比指尖高的: 它顶面以下手指外沿往外撇多少 (Gripper::flare; 11-25 拖六棱柱时撇出来的那段压到旁边的方块)
-          const double flare =
-              above_tips ? g.flare(open, above_table(seen[j].top.z) - above_table(tip_z)) : 0.0;
-          // 张开的手指落下去的地方: 有比指尖高的就压上去了
-          for (const auto& f : fingers(g, open, px, py, above_tips ? open / 2 : half, ac.phi_rad, extra, flare)) {
-            if (!overlaps(f, shapes[j])) continue;
-            if (above_tips) {
-              ev.why = "旁边的 " + name + " 比张开的指尖还高, 手指下去会压到它" +
-                       (flare >= 0.5 ? text(" (它顶面以下手指外沿多伸出 %.0f mm)", flare) : std::string());
-            } else if (!ev.step.crowded) {
-              ev.step.crowded = true;
-              ev.step.crowded_by = name;
+          h.opened_regs = reach::build_regions(geom.opened_parts, {}, zt, around);
+          h.closing_regs = reach::build_regions(geom.closing_parts, {}, zt, rest);
+          h.regions_ready = true;
+        }
+        return reach::hits_regions(h.opened_regs, jaw);
+      };
+      int hit = -1;
+      if (reach_on && !want_why) {
+        hit = opened_hit();
+        // 自碰或后续才会发现的碰撞，不能掩盖原顺序下的首个邻块，也不能凭空增加 frees。
+        if (hit >= 0 && (any_neighbor || (hit != static_cast<int>(i) && !far && !off.drag && zt <= level + 1e-6))) {
+          ev.neighbor_blocked = hit != static_cast<int>(i);
+          return ev;
+        }
+      }
+
+      std::size_t crowded_by = seen.size();
+      if (!h.neighbors.empty()) {
+        const auto opened_boxes = finger_boxes(g, open, px, py, open / 2, c, sn);
+        const auto closing_boxes = finger_boxes(g, open, px, py, half, c, sn);
+        const std::array<Aabb, 2> opened_bounds{bounds(opened_boxes[0]), bounds(opened_boxes[1])};
+        const std::array<Aabb, 2> closing_bounds{bounds(closing_boxes[0]), bounds(closing_boxes[1])};
+        for (const auto& neighbor : h.neighbors) {
+          const auto j = neighbor.index;
+          auto overlaps_pair = [&](const FingerBoxes& boxes, const std::array<Aabb, 2>& ba) {
+            return overlaps_box(boxes[0], ba[0], shapes[j], shape_bounds[j]) ||
+                   overlaps_box(boxes[1], ba[1], shapes[j], shape_bounds[j]);
+          };
+          if (neighbor.above_tips) {
+            bool pressed;
+            if (neighbor.extra == 0 && neighbor.flare == 0) {
+              pressed = overlaps_pair(opened_boxes, opened_bounds);
+            } else {
+              const auto boxes = finger_boxes(g, open, px, py, open / 2, c, sn, neighbor.extra, neighbor.flare);
+              pressed = overlaps_pair(boxes, {bounds(boxes[0]), bounds(boxes[1])});
             }
-            ev.neighbor_blocked = true;
-            break;
-          }
-          // 合拢时手指扫过的地方 (张开处到碰到积木): 高的邻块在这里会被一起夹住或者推走。照抓, 排后面
-          if (ev.why.empty() && above_tips && !ev.step.crowded) {
-            for (const auto& f : fingers(g, open, px, py, half, ac.phi_rad)) {
-              if (!overlaps(f, shapes[j])) continue;
-              ev.step.crowded = true;
-              ev.step.crowded_by = name;
+            if (pressed) {
               ev.neighbor_blocked = true;
-              break;
+              if (why) {
+                *why = "旁边的 " + name(j) + " 比张开的指尖还高, 手指下去会压到它";
+                if (neighbor.flare >= 0.5) *why += text(" (它顶面以下手指外沿多伸出 %.0f mm)", neighbor.flare);
+              }
+              return ev;
             }
+          }
+          if (!ev.step.crowded && overlaps_pair(closing_boxes, closing_bounds)) {
+            ev.step.crowded = true;
+            ev.neighbor_blocked = true;
+            crowded_by = j;
           }
         }
+      }
+      if (open > 0) {
         // 偏开中心夹: 合拢时先把积木沿合拢方向推过去一段, 推到的地方不能有别的积木、凸起
-        if (ev.why.empty() && far) {
+        if (far) {
           std::vector<P> slid = shapes[i];
           for (auto& q : slid) q.x += slide_x, q.y += slide_y;
           for (std::size_t j = 0; j < seen.size(); ++j) {
             if (j == i || !(overlaps(slid, shapes[j]) || gap(slid, shapes[j]) < margin[j])) continue;
-            ev.why = "合拢时会把它推到旁边的 " + (seen[j].label.empty() ? std::string("积木") : seen[j].label) + " 上";
+            if (why) *why = "合拢时会把它推到旁边的 " + name(j) + " 上";
             ev.neighbor_blocked = true;
-            break;
+            return ev;
           }
-          const std::vector<P> path = swept(shapes[i], slide_x, slide_y);
-          const auto bumps = std::count_if(near.begin(), near.end(), [&](const Obstacle* op) {
-            const P q{op->top.x, op->top.y};
-            return op->height >= kTipMargin && inside(path, q) && !inside(shapes[i], q);
-          });
-          if (ev.why.empty() && bumps >= kObstaclePoints) ev.why = "合拢时会把它推到托盘的凸起上";
+          if (!near.empty()) {
+            const std::vector<P> path = swept(shapes[i], slide_x, slide_y);
+            const auto bumps = std::count_if(near.begin(), near.end(), [&](const Obstacle* op) {
+              const P q{op->top.x, op->top.y};
+              return op->height >= kTipMargin && inside(path, q) && !inside(shapes[i], q);
+            });
+            if (bumps >= kObstaclePoints) {
+              if (why) *why = "合拢时会把它推到托盘的凸起上";
+              return ev;
+            }
+          }
         }
         // 拖的时候旁边的会被一起拖走: 挤着的不拖; 路上也要干净
-        if (ev.why.empty() && off.drag) {
+        if (off.drag) {
           if (ev.step.crowded) {
-            ev.why = "拖的时候手指会夹到旁边的 " + ev.step.crowded_by;
-          } else {
-            ev.why = drag_blocked(px, py, drag_x, drag_y, slide_x, slide_y, ext, tip, ev.step.grip_z, ac.phi_rad);
+            if (why) *why = "拖的时候手指会夹到旁边的 " + name(crowded_by);
+            return ev;
           }
+          if (drag_blocked(px, py, drag_x, drag_y, slide_x, slide_y, ext, tip, h.grip_z, c, sn, why)) return ev;
         }
       }
-      if (ev.why.empty() && reach_on) {
-        const double zt = above_table(ev.step.grip_z);  // 夹的时候指尖高
-        const reach::Pt jaw{px, py};
+      if (reach_on) {
         const reach::Pt shift{shift_x, shift_y};
         const reach::Pt goal{std::clamp(cmd_x, 0.0, cfg.travel.x), std::clamp(cmd_y, 0.0, cfg.travel.y)};
         if (zt > level + 1e-6) {
-          ev.why = text("超出 Z 行程: 要在离底面 %.0f mm 处夹, 指尖最高 %.0f mm", zt, level);
-        } else if (g.no_touch && ev.step.crowded) {
-          ev.why = "合拢时手指会碰到旁边的 " + ev.step.crowded_by;
+          if (why) *why = text("超出 Z 行程: 要在离底面 %.0f mm 处夹, 指尖最高 %.0f mm", zt, level);
+          return ev;
         }
-        const auto opened = gripper_parts(g, open, ac.phi_rad);
-        if (ev.why.empty()) {  // 抓取位置: 张开的手指和本体不压任何东西 (竖直下去、抬起来也就不碰)
-          const int j = reach::hits(opened, jaw, zt, around);
-          if (j == static_cast<int>(i)) {
-            ev.why = "夹得太深, 本体会压到它自己";
-          } else if (j >= 0) {
-            ev.why = "夹爪本体或手指会压到旁边的 " + (seen[static_cast<std::size_t>(j)].label.empty() ? std::string("积木") : seen[static_cast<std::size_t>(j)].label);
-            ev.neighbor_blocked = true;
-          }
+        if (g.no_touch && ev.step.crowded) {
+          if (why) *why = "合拢时手指会碰到旁边的 " + name(crowded_by);
+          return ev;
         }
-        if (ev.why.empty()) {  // 合拢: 本体跟着手指往里走, 积木被推到中间, 都不能碰别人
-          const int j = reach::hits(closing_body(g, open, std::min(ext, open), ac.phi_rad), jaw, zt, rest);
-          if (j >= 0) ev.why = "合拢时本体会碰到旁边的高块";
-          if (ev.why.empty() && g.no_touch && std::hypot(slide_x, slide_y) > 0.05) {
-            std::vector<P> slid = shapes[i];
-            for (auto& q : slid) q.x += slide_x, q.y += slide_y;
-            const std::vector<P> path = swept(shapes[i], slide_x, slide_y);
-            for (std::size_t n = 0; n < seen.size(); ++n) {
-              if (n == i || top_of[n] <= base_of[i] + 1 || base_of[n] >= top_of[i] - 1) continue;
-              if (signed_gap(path, shapes[n]) < std::min(signed_gap(shapes[i], shapes[n]), 1.0) - 1e-6) {
-                ev.why = "合拢时会把它挤到旁边的积木上";
-                break;
-              }
+        if (want_why) hit = opened_hit();
+        if (hit == static_cast<int>(i)) {
+          if (why) *why = "夹得太深, 本体会压到它自己";
+          return ev;
+        }
+        if (hit >= 0) {
+          if (why) *why = "夹爪本体或手指会压到旁边的 " + name(static_cast<std::size_t>(hit));
+          ev.neighbor_blocked = true;
+          return ev;
+        }
+        if (reach::hits_regions(h.closing_regs, jaw) >= 0) {
+          if (why) *why = "合拢时本体会碰到旁边的高块";
+          ev.neighbor_blocked = true;
+          return ev;
+        }
+        if (g.no_touch && std::hypot(slide_x, slide_y) > 0.05) {
+          const std::vector<P> path = swept(shapes[i], slide_x, slide_y);
+          for (std::size_t n = 0; n < seen.size(); ++n) {
+            if (n == i || top_of[n] <= base_of[i] + 1 || base_of[n] >= top_of[i] - 1) continue;
+            if (signed_gap(path, shapes[n]) < std::min(signed_gap(shapes[i], shapes[n]), 1.0) - 1e-6) {
+              if (why) *why = "合拢时会把它挤到旁边的积木上";
+              ev.neighbor_blocked = true;
+              return ev;
             }
           }
-          if (!ev.why.empty()) ev.neighbor_blocked = true;
         }
-        if (ev.why.empty()) {  // 平移高度上张开套得进来
-          auto& map = in_maps[{angle, std::lround(off.pulse * 1000)}];
-          if (!map) map = std::make_unique<reach::Map>(opened, shift, level, around, travel_xy);
-          if (!map->reachable(drop, goal)) {
-            ev.why = "张开套不进去: 平移高度上被高块挡住";
-            ev.neighbor_blocked = true;
-          }
+        const auto& opened = geom.opened_parts;
+        if (!geom.in_map) geom.in_map.emplace(reach::build_regions(opened, shift, level, around), travel_xy);
+        if (!geom.in_map->reachable(drop, goal)) {
+          if (why) *why = "张开套不进去: 平移高度上被高块挡住";
+          ev.neighbor_blocked = true;
+          return ev;
         }
-        if (ev.why.empty() && off.drag) {  // 拖: 合拢着带积木走, 到头松开张开, 抬起来走回去
+        if (off.drag) {  // 拖: 合拢着带积木走, 到头松开张开, 抬起来走回去
           const double closed_to = std::max(g.closed, std::min(ext, open));
           auto held = gripper_parts(g, closed_to, ac.phi_rad);
           reach::Poly own = to_reach(shapes[i]);
@@ -1038,18 +1201,21 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
           std::vector<reach::Solid> left = around;
           for (auto& q : left[i].poly) q.x += slide_x + drag_x, q.y += slide_y + drag_y;
           if (reach::sweeps(held, jaw, end, zt, others) >= 0) {
-            ev.why = "拖的路上夹爪本体或积木会碰到旁边的块";
+            if (why) *why = "拖的路上夹爪本体或积木会碰到旁边的块";
             ev.neighbor_blocked = true;
+            return ev;
           } else if (reach::hits(opened, end, zt, left) >= 0) {
-            ev.why = "拖到头张不开";
+            if (why) *why = "拖到头张不开";
             ev.neighbor_blocked = true;
+            return ev;
           } else {
-            reach::Map back(opened, shift, level, left, travel_xy);
+            reach::Map back(reach::build_regions(opened, shift, level, left), travel_xy);
             const reach::Pt stop{std::clamp(cmd_x + drag_x, 0.0, cfg.travel.x), std::clamp(cmd_y + drag_y, 0.0, cfg.travel.y)};
             const auto path = back.path(drop, stop);
             if (!path) {
-              ev.why = "拖完退不出来";
+              if (why) *why = "拖完退不出来";
               ev.neighbor_blocked = true;
+              return ev;
             } else {
               std::vector<reach::Pt> home(path->rbegin(), path->rend());
               home.push_back(drop);
@@ -1057,8 +1223,7 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
               for (std::size_t n = 1; n < home.size(); ++n) ev.step.route.push_back({home[n].x, home[n].y});
             }
           }
-        }
-        if (ev.why.empty() && !off.drag) {  // 夹着搬得出来
+        } else {  // 夹着搬得出来
           ev.carry_key = {static_cast<long>(angle), lv, std::lround(off.v * 2), std::lround((push - off.u) * 2),
                           std::lround(open * 10)};
           auto& map = out_maps[ev.carry_key];
@@ -1070,22 +1235,34 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
             held.push_back({reach::hull(own), base_of[i] - zt, top_of[i] - zt, g.carry_side, g.carry_over});
             std::vector<reach::Solid> others = rest;
             relax_at(held, jaw, level, others);
-            map = std::make_unique<reach::Map>(held, shift, level, others, travel_xy);
+            map = std::make_unique<reach::Map>(reach::build_regions(held, shift, level, others), travel_xy);
           }
           if (!map->reachable(drop, goal)) {
-            ev.why = "夹起来搬不出去: 会撞到高块";
+            if (why) *why = "夹起来搬不出去: 会撞到高块";
             ev.neighbor_blocked = true;
+            return ev;
           }
         }
       }
-      if (!ev.why.empty()) return ev;
+      if (ev.step.crowded) ev.step.crowded_by = name(crowded_by);
+      ev.step.target = t;
+      ev.step.roll = ac.roll;
+      ev.step.grip_z = h.grip_z;
+      ev.step.aim_x = aim_x;
+      ev.step.aim_y = aim_y;
+      ev.step.open_pulse = pulse;
+      ev.step.open_gap = pulse > 0 ? open : 0;
+      ev.level = lv;
+      ev.angle = angle;
+      ev.opening = off.opening;
+      ev.offset = off.cost;
       ev.ok = true;
       ev.step.slide_x = slide_x;
       ev.step.slide_y = slide_y;
       ev.step.drag_x = drag_x;
       ev.step.drag_y = drag_y;
-      ev.skew = r_skew >= 0 ? r_skew : k.rectangular ? k.skew : 0.0;
-      if (g.regrasp_skew > 0) ev.step.regrasp = ev.skew > g.regrasp_skew && !off.drag;
+      ev.skew = ac.skew;
+      ev.step.regrasp = ac.regrasp && !off.drag;
       ev.roll_dist = ac.roll >= 0 ? std::fabs(ac.roll - g.default_roll) : 0.0;
       return ev;
     };
@@ -1101,15 +1278,40 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
     };
     Eval best;
     std::string primary_why;
-    bool any_neighbor = false;
+    // 无需报告原因时，在构造 Eval/Step 前筛掉宽度或墙已否决的候选。
+    auto outside_limits = [&](std::size_t k, const Offset& off, int lv) {
+      const auto& geom = geometries[k * opens.size() + off.opening];
+      if (std::fabs(off.u) > geom.u_limit + 1e-9) return true;
+      const auto& ac = angles[k];
+      const double x = t.top.x + (off.u * ac.c - off.v * ac.sn);
+      const double y = t.top.y + (off.u * ac.sn + off.v * ac.c);
+      return touches_wall(geom.levels[static_cast<std::size_t>(lv)].wall, x, y);
+    };
     // 中心在 work_area 外 (贴着远处的墙, 在龙门行程外) 的只能拖
     if (in_area) {
       for (std::size_t k = 0; k < angles.size(); ++k) {
         // 这个角度: 正中间先试, 不行再一点点偏开; 找到合拢时不碰别人的就停, 都碰就要偏得最少的那个
+        if (!angles[k].why.empty()) {
+          if (k == 0) primary_why = eval_angle(k, offsets.front(), 0, true).why;
+          continue;
+        }
+        const auto& ac = angles[k];
+        const bool clean_best = best.ok && !best.step.crowded && !debug;
+        if (clean_best && ac.regrasp && !best.step.regrasp) continue;
+        const bool same_regrasp = clean_best && ac.regrasp == best.step.regrasp;
         Eval pick;
         for (int lv = 0; lv < static_cast<int>(depths.size()) && !(pick.ok && !pick.step.crowded); ++lv) {
+          // better() 先比 regrasp；省去二次抓取时，即使 lv 更大也可能胜出。
+          if (same_regrasp && lv > best.level) break;
+          const bool same_level = same_regrasp && lv == best.level;
+          if (same_level && ac.skew - best.skew > 2.0) break;
+          const bool compare_cost = same_level && std::fabs(ac.skew - best.skew) <= 2.0;
           for (std::size_t n = 0; n < offsets.size(); ++n) {
-            Eval ev = eval_angle(k, offsets[n], lv);
+            const auto& off = offsets[n];
+            if (compare_cost && off.cost - best.offset > 0.5) break;
+            const bool want_why = debug || (k == 0 && n == 0 && lv == 0);
+            if (!want_why && outside_limits(k, off, lv)) continue;
+            Eval ev = eval_angle(k, off, lv, want_why);
             if (n == 0 && lv == 0) {
               if (k == 0) primary_why = ev.why;
               if (!ev.why.empty()) log::debug("计划: ", t.label, " R=", angles[k].roll, " 正中间不行: ", ev.why);
@@ -1129,13 +1331,19 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
       std::string drag_why;
       std::vector<Eval> drags;
       for (std::size_t k = 0; k < angles.size(); ++k) {
-        const auto& ac = angles[k];
-        for (const auto& off : drag_offsets(ac.phi_rad)) {
-          Eval ev = eval_angle(k, off, 0);
+        auto& ac = angles[k];
+        if (!ac.why.empty()) {
+          if (drag_why.empty()) drag_why = ac.why;
+          continue;
+        }
+        for (const auto& off : drag_offsets(ac)) {
+          const bool want_why = debug || drag_why.empty();
+          if (!want_why && outside_limits(k, off, 0)) continue;
+          Eval ev = eval_angle(k, off, 0, want_why);
           if (ev.neighbor_blocked) any_neighbor = true;
           if (!ev.ok) {
             if (drag_why.empty()) drag_why = ev.why;
-            log::debug("计划: ", t.label, " R=", ac.roll, " 拖 v=", off.v, " 不行: ", ev.why);
+            if (debug) log::debug("计划: ", t.label, " R=", ac.roll, " 拖 v=", off.v, " 不行: ", ev.why);
             continue;
           }
           drags.push_back(std::move(ev));
@@ -1185,15 +1393,10 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
       continue;
     }
     if (reach_on) {  // 定下来的这一种夹法: 把路记下来
-      const auto [rx, ry] = g.roll_shift(best.step.roll);
+      const auto [rx, ry] = angles[best.angle].shift;
       const reach::Pt goal{std::clamp(t.top.x + best.step.aim_x - rx, 0.0, cfg.travel.x),
                            std::clamp(t.top.y + best.step.aim_y - ry, 0.0, cfg.travel.y)};
-      const double open = best.step.open_gap > 0 ? best.step.open_gap : g.open;
-      auto& in = in_maps[{best.angle, std::lround(best.step.open_pulse * 1000)}];
-      if (!in) {
-        in = std::make_unique<reach::Map>(gripper_parts(g, open, angles[best.angle].phi_rad), reach::Pt{rx, ry}, level,
-                                          around, travel_xy);
-      }
+      auto& in = geometries[best.angle * opens.size() + best.opening].in_map;
       if (const auto path = in->path(drop, goal)) {
         for (const auto& q : *path) best.step.approach.push_back({q.x, q.y});
       }
@@ -1247,7 +1450,7 @@ static Plan plan_impl(const SorterConfig& cfg, const std::vector<Target>& seen, 
     }
     planned.assign(s.target.label, slot);
     s.bin = {s.target.label, slot};
-    result.steps.push_back(s);
+    result.steps.push_back(std::move(s));
   }
   if (reach_on && allow_push && cfg.max_push_moves > 0 && result.steps.empty() && !cfg.floor.empty()) {
     plan_push(cfg, seen, bins, obstacles, shapes, margin, result);
@@ -1333,6 +1536,7 @@ static void plan_push(const SorterConfig& cfg, const std::vector<Target>& seen, 
   std::stable_sort(tries.begin(), tries.end(), [](const Push& a, const Push& b) { return a.prefer < b.prefer; });
   int replans = 0;
   std::map<std::string, int> no;  // 推法为什么不行 (调试日志用)
+  std::map<std::pair<double, double>, reach::Map> in_maps;  // 张宽和 roll 相同，来路的障碍与被推块无关
   for (const auto& t : tries) {
     const std::size_t p = t.who;
     const double dx = std::cos(t.angle), dy = std::sin(t.angle);
@@ -1371,24 +1575,20 @@ static void plan_push(const SorterConfig& cfg, const std::vector<Target>& seen, 
     if (!inside_travel(s) || !inside_travel(e)) { ++no["超行程"]; continue; }
     const double zt = base[p] + 6;  // 贴着底面推, 推不翻
     const reach::Pt back_off{e.x - dx * Step::kPushRetract, e.y - dy * Step::kPushRetract};  // 推完退一点再抬
-    const auto rod = gripper_parts(g, wide, phi);
-    std::vector<reach::Solid> rest;  // 要推的那块自己是故意去碰的: 起点离它背面 lead
-    for (std::size_t j = 0; j < n; ++j) {
-      if (j != p) rest.push_back(solids[j]);
-    }
-    if (reach::hits(rod, s, zt, rest) >= 0) { ++no["起点有东西"]; continue; }
-    if (!touches_wall(cfg, wide, s.x, s.y, zt + 1, phi).empty()) { ++no["起点碰墙"]; continue; }
-    if (reach::sweeps(rod, s, e, zt, rest) >= 0 || !touches_wall(cfg, wide, e.x, e.y, zt + 1, phi).empty()) { ++no["推杆路上碰"]; continue; }
     // 推过去的路和终点: 在平底里, 不撞同一层的别人
     const double mx = dx * t.dist, my = dy * t.dist;
     bool ok = true;
     for (const auto& q : shapes[p]) {
       ok = ok && cfg.floor.contains(q.x + mx, q.y + my) && (cfg.floor_cut <= 0 || q.x + mx + q.y + my <= cfg.floor_cut);
     }
+    if (!ok) { ++no["推出平底"]; continue; }
+    const double c = std::cos(phi), sn = std::sin(phi);
+    const Aabb wall = wall_limits(cfg, wide, zt + 1 - g.tip_drop(wide), c, sn);
+    if (touches_wall(wall, s.x, s.y)) { ++no["起点碰墙"]; continue; }
+    if (touches_wall(wall, e.x, e.y)) { ++no["推杆路上碰"]; continue; }
     const std::vector<P> path = swept(shapes[p], mx, my);
     std::vector<P> there = shapes[p];
     for (auto& q : there) q.x += mx, q.y += my;
-    bool inside_ok = ok;
     for (std::size_t j = 0; ok && j < n; ++j) {
       if (j == p || top[j] <= base[p] + 1 || base[j] >= top[p] - 1) continue;
       // 本来就挨着的: 只要求这一推不再靠近它, 而且推完离开了; 本来就远的: 全程隔开 1.5 mm
@@ -1396,19 +1596,31 @@ static void plan_push(const SorterConfig& cfg, const std::vector<Target>& seen, 
       ok = now >= keep ? signed_gap(path, shapes[j]) >= keep
                        : signed_gap(path, shapes[j]) >= now - 0.05 && signed_gap(there, shapes[j]) >= now;
     }
-    if (!ok) { ++no[inside_ok ? "推到别的块" : "推出平底"]; continue; }
+    if (!ok) { ++no["推到别的块"]; continue; }
+    const auto rod = gripper_parts(g, wide, phi);
+    std::vector<reach::Solid> rest;  // 要推的那块自己是故意去碰的: 起点离它背面 lead
+    for (std::size_t j = 0; j < n; ++j) {
+      if (j != p) rest.push_back(solids[j]);
+    }
+    const auto regs = reach::build_regions(rod, {}, zt, rest);
+    if (reach::hits_regions(regs, s) >= 0) { ++no["起点有东西"]; continue; }
+    if (reach::sweeps_regions(regs, s, e) >= 0) { ++no["推杆路上碰"]; continue; }
     // 过去和回来的路
-    reach::Map in(rod, {rx, ry}, level, solids, travel_xy);
-    const auto to = in.path(drop, {s.x - rx, s.y - ry});
+    const auto key = std::make_pair(wide, roll);
+    auto in = in_maps.find(key);
+    if (in == in_maps.end()) {
+      in = in_maps.try_emplace(key, reach::build_regions(rod, {rx, ry}, level, solids), travel_xy).first;
+    }
+    const auto to = in->second.path(drop, {s.x - rx, s.y - ry});
     if (!to) { ++no["走不过去"]; continue; }
-    std::vector<Target> moved = seen;
-    moved[p] = shifted(seen[p], mx, my);
     std::vector<reach::Solid> after_solids = solids;
     for (auto& q : after_solids[p].poly) q.x += mx, q.y += my;
-    reach::Map out(rod, {rx, ry}, level, after_solids, travel_xy);
+    reach::Map out(reach::build_regions(rod, {rx, ry}, level, after_solids), travel_xy);
     const auto from = out.path(drop, {back_off.x - rx, back_off.y - ry});
     if (!from) { ++no["退不回来"]; continue; }
     if (++replans > 120) break;
+    std::vector<Target> moved = seen;
+    moved[p] = shifted(seen[p], mx, my);
     const Plan after = plan_impl(cfg, moved, bins, obstacles, false, false);
     if (after.steps.empty()) { ++no["推完还是抓不了"]; continue; }
     log::debug("拨开: 把 ", seen[p].label, " 朝 ", t.angle * 180 / kPi, " 度推 ", t.dist, " mm, 之后能抓 ", after.steps.size(), " 块");

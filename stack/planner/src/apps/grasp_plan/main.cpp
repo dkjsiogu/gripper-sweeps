@@ -138,12 +138,14 @@ int main(int argc, char** argv) {
     const task::Plan p = task::plan(cfg, seen, task::Bins(bins, gantry_cfg.options.box_slots));
 
     auto index_of = [&](const task::Target& t) {
+      int fallback = -1;
       for (std::size_t i = 0; i < seen.size(); ++i) {
         if (std::hypot(seen[i].top.x - t.top.x, seen[i].top.y - t.top.y) < 0.01 && seen[i].label == t.label) {
-          return static_cast<int>(i);
+          if (std::fabs(seen[i].top.z - t.top.z) < 0.01) return static_cast<int>(i);
+          if (fallback < 0) fallback = static_cast<int>(i);
         }
       }
-      return -1;
+      return fallback;
     };
 
     std::string out = "{\n";
